@@ -141,7 +141,6 @@ echo.
 echo   Can upload len GitHub Releases (hoac noi cung):
 echo     1^) !SETUP!
 echo     2^) latest.json
-echo   Nho sua BASE_URL trong build.bat cho dung user/repo cua ban.
 echo.
 goto :eof
 
