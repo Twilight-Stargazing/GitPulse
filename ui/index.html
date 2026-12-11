@@ -1,0 +1,2255 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GitPulse</title>
+<style>
+/* ===== SECTION: DESIGN TOKENS ===== */
+:root{
+  --bg:#0B0B0C;
+  --surface1:#111113;
+  --surface2:#17171A;
+  --border:#26262B;
+  --text:#EDEDEF;
+  --text-dim:#8A8A93;
+  --accent1:#FF3B30;
+  --accent2:#FF7A1A;
+  --accent-grad:linear-gradient(135deg,#FF3B30 0%,#FF7A1A 100%);
+  --accent-hover:linear-gradient(135deg,#FF5247 0%,#FF8A33 100%);
+  --glow:rgba(255,90,30,.35);
+  --add:#3DDC97;
+  --del:#FF4D4D;
+  --lane1:#FF3B30;
+  --lane2:#FF7A1A;
+  --lane3:#FFB020;
+  --lane4:#FF5C8A;
+  --lane5:#C9C9D1;
+  --radius:10px;
+  --radius-lg:12px;
+  --shadow:0 8px 24px rgba(0,0,0,.45);
+  --ease-out:cubic-bezier(.22,.61,.36,1);
+  --ease-back:cubic-bezier(.34,1.56,.64,1);
+  --fast:150ms;
+  --mid:280ms;
+  --slow:460ms;
+  --font:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"Cascadia Code","Consolas",monospace;
+}
+
+@property --gp-angle{ syntax:"<angle>"; inherits:false; initial-value:0deg; }
+@keyframes gp-spin{ to{ --gp-angle:360deg } }
+
+/* ===== SECTION: BASE ===== */
+*{ box-sizing:border-box; }
+html,body{ margin:0; height:100%; overflow:hidden; }
+body{
+  font-family:var(--font);
+  background:var(--bg);
+  color:var(--text);
+  font-size:14px;
+  -webkit-font-smoothing:antialiased;
+  user-select:none;
+}
+/* lưới nền chấm rất mờ */
+body::before{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+  background-image:radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px);
+  background-size:22px 22px;
+}
+button{ font-family:inherit; color:inherit; cursor:pointer; border:0; background:none; }
+::-webkit-scrollbar{ width:10px; height:10px; }
+::-webkit-scrollbar-thumb{ background:#2a2a30; border-radius:6px; border:2px solid transparent; background-clip:content-box; }
+::-webkit-scrollbar-thumb:hover{ background:#3a3a42; background-clip:content-box; }
+.mono{ font-family:var(--mono); }
+.hidden{ display:none !important; }
+
+/* con trỏ vầng sáng */
+#cursor-glow{
+  position:fixed; width:520px; height:520px; margin:-260px 0 0 -260px;
+  border-radius:50%; pointer-events:none; z-index:5; opacity:0;
+  background:radial-gradient(circle, var(--glow) 0%, rgba(255,90,30,0) 62%);
+  transition:opacity var(--mid) ease;
+}
+
+/* ===== SECTION: SPLASH ===== */
+#splash{
+  position:fixed; inset:0; z-index:100; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:18px;
+  background:radial-gradient(circle at 50% 45%, #17171b 0%, #0B0B0C 70%);
+  transition:opacity var(--slow) ease, filter var(--slow) ease;
+}
+#splash.out{ opacity:0; filter:blur(6px); pointer-events:none; }
+.splash-logo{ width:132px; height:132px; }
+.splash-logo path, .splash-logo circle{
+  fill:none; stroke-width:7; stroke-linecap:round; stroke-linejoin:round;
+  stroke-dasharray:400; stroke-dashoffset:400;
+  animation:draw 1.1s var(--ease-out) forwards;
+}
+.splash-logo .p2{ animation-delay:.25s }
+.splash-logo .p3{ animation-delay:.5s }
+.splash-logo .c{ animation-delay:.85s; fill:#0B0B0C; }
+@keyframes draw{ to{ stroke-dashoffset:0 } }
+.splash-name{
+  font-size:30px; font-weight:700; letter-spacing:.5px;
+  opacity:0; animation:fadeUp .5s var(--ease-out) .9s forwards;
+}
+.splash-name b{ background:var(--accent-grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.splash-sub{ color:var(--text-dim); font-size:14px; opacity:0; animation:fadeUp .5s var(--ease-out) 1.05s forwards; }
+@keyframes fadeUp{ from{ opacity:0; transform:translateY(10px) } to{ opacity:1; transform:none } }
+
+/* ===== SECTION: WELCOME (chọn repo) ===== */
+#welcome{
+  position:fixed; inset:0; z-index:90; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:22px; text-align:center;
+  background:radial-gradient(circle at 50% 40%, #131316 0%, #0B0B0C 72%);
+  transition:opacity var(--slow) ease, transform var(--slow) var(--ease-out);
+}
+#welcome.out{ opacity:0; transform:scale(1.02); pointer-events:none; }
+.welcome-mark{ width:96px; height:96px; opacity:.95; }
+#welcome h1{ margin:0; font-size:24px; font-weight:700; }
+#welcome p{ margin:0; color:var(--text-dim); max-width:440px; line-height:1.55; }
+.repo-drop{
+  width:440px; padding:26px; border:1px dashed var(--border); border-radius:var(--radius-lg);
+  background:var(--surface1); display:flex; flex-direction:column; align-items:center; gap:14px;
+  transition:border-color var(--mid) ease, transform var(--mid) var(--ease-back);
+}
+.repo-drop:hover{ border-color:#3a3a42; transform:translateY(-2px); }
+
+/* ===== SECTION: NÚT BẤM CHUNG ===== */
+.btn{
+  position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:8px;
+  padding:9px 16px; border-radius:var(--radius); background:var(--surface2);
+  border:1px solid var(--border); font-size:13.5px; font-weight:600; color:var(--text);
+  transition:transform var(--fast) var(--ease-back), background var(--fast) ease, border-color var(--fast) ease, box-shadow var(--fast) ease;
+}
+.btn:hover{ background:#1d1d21; border-color:#34343c; transform:translateY(-1px); }
+.btn:active{ transform:scale(.96); }
+.btn.primary{
+  background:var(--accent-grad); border-color:transparent; box-shadow:0 4px 18px rgba(255,90,30,.28);
+}
+.btn.primary:hover{ background:var(--accent-hover); box-shadow:0 6px 26px var(--glow); }
+.btn.primary::after{
+  content:""; position:absolute; inset:-1px; border-radius:inherit; padding:1px;
+  background:conic-gradient(from var(--gp-angle), transparent 0 55%, #ffe0b0 70%, #FF7A1A 80%, transparent 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude;
+  opacity:0; transition:opacity var(--mid) ease;
+}
+.btn.primary:hover::after{ opacity:1; animation:gp-spin 2.4s linear infinite; }
+.btn.ghost{ background:transparent; }
+.btn.sm{ padding:6px 10px; font-size:12.5px; }
+.btn.big{ padding:14px 22px; font-size:16px; border-radius:var(--radius-lg); }
+.btn[disabled]{ opacity:.5; pointer-events:none; }
+.ripple{ position:absolute; border-radius:50%; transform:scale(0); background:rgba(255,255,255,.35); pointer-events:none; animation:ripple .55s var(--ease-out) forwards; }
+@keyframes ripple{ to{ transform:scale(3); opacity:0 } }
+
+/* ===== SECTION: TAB BAR ===== */
+#app{ position:relative; z-index:10; height:100vh; display:flex; flex-direction:column; }
+.tabbar{
+  height:42px; flex:none; display:flex; align-items:center;
+  background:var(--surface1); border-bottom:1px solid var(--border);
+  padding-left:12px; gap:10px;
+}
+.tb-left{ display:flex; align-items:center; gap:9px; }
+.tb-logo{ width:19px; height:19px; }
+.tb-name{ font-weight:700; font-size:13px; letter-spacing:.2px; }
+.tb-name b{ background:var(--accent-grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.tb-center{ flex:1; display:flex; justify-content:center; align-items:center; }
+.tabs{ display:flex; align-items:center; gap:6px; min-width:0; overflow-x:auto; scrollbar-width:none; }
+.tabs::-webkit-scrollbar{ display:none; }
+.tab{
+  display:flex; align-items:center; gap:7px; max-width:220px; padding:5px 8px 5px 11px; border-radius:8px;
+  background:var(--surface2); border:1px solid var(--border); color:var(--text-dim); font-size:12.5px; white-space:nowrap;
+  transition:background var(--fast) ease, border-color var(--fast) ease, color var(--fast) ease;
+}
+.tab:hover{ background:#1d1d21; color:var(--text); }
+.tab.active{ background:var(--bg); border-color:rgba(255,122,26,.45); color:var(--text); }
+.tab .tname{ overflow:hidden; text-overflow:ellipsis; }
+.tab .tbr{ color:var(--accent2); font-family:var(--mono); font-size:11.5px; }
+.tab .tclose{ width:17px; height:17px; flex:none; border-radius:5px; display:grid; place-items:center; color:var(--text-dim); }
+.tab .tclose:hover{ background:rgba(255,255,255,.1); color:var(--text); }
+.tab-add{
+  width:26px; height:26px; flex:none; border-radius:8px; display:grid; place-items:center;
+  color:var(--text-dim); background:var(--surface2); border:1px solid var(--border);
+  transition:background var(--fast) ease, color var(--fast) ease;
+}
+.tab-add:hover{ background:#1d1d21; color:var(--text); }
+.win-btn{ display:grid; place-items:center; color:var(--text-dim); border-radius:8px; }
+.win-btn:hover{ background:#1d1d21; color:var(--text); }
+
+/* ===== SECTION: LAYOUT ===== */
+.body{ flex:1; display:flex; min-height:0; }
+.sidebar{
+  width:212px; flex:none; background:var(--surface1); border-right:1px solid var(--border);
+  padding:10px 8px; position:relative; display:flex; flex-direction:column;
+  transition:width var(--mid) var(--ease-out);
+}
+.sidebar.collapsed{ width:60px; }
+.nav{ display:flex; flex-direction:column; gap:2px; position:relative; z-index:2; }
+.nav-item{
+  display:flex; align-items:center; gap:11px; padding:9px 11px; border-radius:var(--radius);
+  color:var(--text-dim); font-size:13.5px; font-weight:500; position:relative; z-index:2;
+  transition:color var(--fast) ease, transform var(--fast) var(--ease-back);
+}
+.nav-item svg{ width:17px; height:17px; flex:none; transition:transform var(--fast) var(--ease-back); }
+.nav-item:hover{ color:var(--text); }
+.nav-item:hover svg{ transform:translateY(-2px) scale(1.08); }
+.nav-item.active{ color:var(--text); font-weight:600; }
+.nav-item .count{
+  margin-left:auto; font-size:11px; padding:1px 7px; border-radius:10px;
+  background:var(--surface2); color:var(--text-dim); border:1px solid var(--border);
+}
+.sidebar.collapsed .nav-item span.label, .sidebar.collapsed .nav-item .count{ display:none; }
+.nav-indicator{
+  position:absolute; left:8px; right:8px; height:38px; border-radius:var(--radius);
+  background:linear-gradient(90deg, rgba(255,59,48,.16), rgba(255,122,26,.06));
+  border:1px solid rgba(255,122,26,.28);
+  transition:transform var(--mid) var(--ease-back), opacity var(--mid) ease;
+  pointer-events:none; z-index:1;
+}
+.sidebar.collapsed ~ .collapse-btn{ left:8px; }
+.collapse-btn{
+  margin-top:auto; align-self:flex-end; width:34px; height:34px; border-radius:9px;
+  display:grid; place-items:center; color:var(--text-dim); background:var(--surface2); border:1px solid var(--border);
+  transition:transform var(--mid) var(--ease-back), background var(--fast) ease;
+}
+.collapse-btn:hover{ background:#1d1d21; color:var(--text); }
+.sidebar.collapsed .collapse-btn{ transform:rotate(180deg); }
+
+.content{ flex:1; min-width:0; position:relative; overflow:hidden; }
+
+/* ===== SECTION: CHUYỂN MÀN HÌNH + STAGGER ===== */
+.screen{
+  position:absolute; inset:0; display:flex; flex-direction:column; min-height:0;
+  opacity:0; transform:translateX(28px); pointer-events:none;
+  transition:opacity var(--mid) var(--ease-out), transform var(--mid) var(--ease-out);
+}
+.screen.active{ opacity:1; transform:none; pointer-events:auto; }
+.screen.leaving{ opacity:0; transform:translateX(-24px); }
+.stagger > *{ opacity:0; transform:translateY(14px); }
+.screen.active .stagger > *{ animation:staggerIn .45s var(--ease-out) forwards; }
+@keyframes staggerIn{ to{ opacity:1; transform:none } }
+.screen-head{
+  flex:none; display:flex; align-items:center; gap:12px; padding:16px 20px;
+  border-bottom:1px solid var(--border);
+}
+.screen-head h2{ margin:0; font-size:16px; font-weight:700; }
+.screen-head .sub{ color:var(--text-dim); font-size:12.5px; }
+.screen-head .spacer{ flex:1; }
+
+/* ===== SECTION: SKELETON ===== */
+.skeleton{ position:absolute; inset:0; z-index:5; background:var(--bg); padding:16px 20px; display:flex; flex-direction:column; gap:12px; }
+.sk-row{ height:46px; border-radius:var(--radius); overflow:hidden; position:relative; background:var(--surface1); border:1px solid var(--border); }
+.sk-row::after{
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(100deg, transparent 20%, rgba(255,255,255,.06) 42%, rgba(255,255,255,.10) 50%, transparent 78%);
+  transform:translateX(-100%); animation:shimmer 1.3s infinite;
+}
+@keyframes shimmer{ to{ transform:translateX(100%) } }
+
+/* ===== SECTION: MÀN THAY ĐỔI ===== */
+.changes-wrap{ flex:1; display:flex; min-height:0; }
+.files-col{ width:340px; flex:none; border-right:1px solid var(--border); display:flex; flex-direction:column; min-height:0; }
+.files-toolbar{ display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--border); }
+.files-list{ flex:1; overflow:auto; padding:6px; }
+.file-row{
+  display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:9px; cursor:pointer;
+  border:1px solid transparent; transition:background var(--fast) ease, border-color var(--mid) ease, transform var(--fast) var(--ease-back);
+}
+.file-row:hover{ background:var(--surface1); }
+.file-row.selected{ background:var(--surface1); }
+.file-row.flash{ animation:flashBorder .9s var(--ease-out); }
+@keyframes flashBorder{ 0%{ border-color:rgba(255,122,26,.9); box-shadow:0 0 0 0 var(--glow) } 100%{ border-color:transparent } }
+.file-row.sel-diff{ border-color:rgba(255,122,26,.35); }
+.file-name{ flex:1; min-width:0; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.file-path{ color:var(--text-dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.badge{ width:20px; height:20px; flex:none; display:grid; place-items:center; border-radius:6px; font-size:11px; font-weight:700; font-family:var(--mono); }
+.badge.M{ color:#FFB020; background:rgba(255,176,32,.12); }
+.badge.A{ color:var(--add); background:rgba(61,220,151,.12); }
+.badge.D{ color:var(--del); background:rgba(255,77,77,.12); }
+.check{
+  width:18px; height:18px; flex:none; border-radius:5px; border:1.5px solid #3a3a42;
+  display:grid; place-items:center; transition:border-color var(--fast) ease, background var(--fast) ease;
+}
+.check svg{ width:12px; height:12px; stroke:#0B0B0C; stroke-width:2.6; fill:none; stroke-linecap:round; stroke-linejoin:round;
+  stroke-dasharray:20; stroke-dashoffset:20; transition:stroke-dashoffset var(--mid) var(--ease-out); }
+.file-row.staged .check{ background:var(--accent-grad); border-color:transparent; }
+.file-row.staged .check svg{ stroke-dashoffset:0; }
+.file-row.staged .file-name{ color:var(--text-dim); }
+
+.commit-box{ flex:none; border-top:1px solid var(--border); padding:12px; display:flex; flex-direction:column; gap:10px; background:var(--surface1); }
+.commit-input{
+  width:100%; resize:none; height:64px; padding:10px 12px; border-radius:var(--radius);
+  background:var(--bg); border:1px solid var(--border); color:var(--text); font-family:inherit; font-size:13px;
+  transition:border-color var(--mid) ease, box-shadow var(--mid) ease;
+}
+.commit-input:focus{ outline:none; border-color:rgba(255,122,26,.5); box-shadow:0 0 0 3px rgba(255,122,26,.12); }
+.commit-btn{ justify-content:center; }
+.commit-btn .ic-check{ display:none; }
+.commit-btn.done{ background:linear-gradient(135deg,#2eb87a,#3DDC97) !important; box-shadow:0 6px 22px rgba(61,220,151,.3) !important; }
+.commit-btn.done .ic-check{ display:inline-block; }
+.commit-btn.done .lbl{ display:none; }
+.spinner{ width:15px; height:15px; border:2px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%; animation:gp-spin2 .7s linear infinite; }
+@keyframes gp-spin2{ to{ transform:rotate(360deg) } }
+
+.diff-col{ flex:1; min-width:0; display:flex; flex-direction:column; background:var(--bg); }
+.diff-head{ display:flex; align-items:center; gap:10px; padding:11px 16px; border-bottom:1px solid var(--border); font-size:12.5px; color:var(--text-dim); }
+.diff-body{ flex:1; overflow:auto; font-family:var(--mono); font-size:12.5px; line-height:1.65; padding:8px 0; }
+.diff-line{ display:flex; padding:0 16px; white-space:pre; }
+.diff-line .ln{ width:38px; flex:none; text-align:right; margin-right:14px; color:#4a4a52; user-select:none; }
+.diff-line.add{ background:rgba(61,220,151,.09); color:#a9f0cf; }
+.diff-line.del{ background:rgba(255,77,77,.09); color:#ffbcbc; }
+.diff-line.hunk{ color:var(--accent2); background:rgba(255,122,26,.06); }
+
+/* ===== SECTION: MÀN LỊCH SỬ (GRAPH) ===== */
+.history-wrap{ flex:1; display:flex; min-height:0; }
+.graph-scroll{ flex:1; overflow:auto; position:relative; }
+.graph-inner{ display:flex; padding:6px 0 40px; }
+.graph-svg{ flex:none; }
+.graph-svg path.link{ fill:none; stroke-width:2.4; stroke-linecap:round; }
+.graph-svg circle.node{ stroke:#0B0B0C; stroke-width:2; }
+.graph-svg g.commit{ --lane:var(--lane1); transition:opacity var(--mid) ease, filter var(--mid) ease; }
+.graph-svg g.dim{ opacity:.24; filter:saturate(.4); }
+.graph-svg g.hl circle.node{ filter:drop-shadow(0 0 6px currentColor); }
+.graph-svg g.commit.instant circle.node{ opacity:1; transform:none; }
+.graph-svg g.commit.instant path{ transition:none !important; }
+.head-ring{ fill:none; stroke:var(--accent2); stroke-width:2; transform-origin:center; animation:breath 2s ease-in-out infinite; }
+@keyframes breath{ 0%,100%{ transform:scale(1); opacity:.85 } 50%{ transform:scale(1.9); opacity:0 } }
+.node-pop{ opacity:0; transform-box:fill-box; transform-origin:center; animation:nodePop .5s var(--ease-back) forwards; }
+@keyframes nodePop{ from{ opacity:0; transform:scale(0) } to{ opacity:1; transform:scale(1) } }
+.node-drop{ transform-box:fill-box; transform-origin:center; animation:nodeDrop .7s var(--ease-back); }
+@keyframes nodeDrop{ 0%{ transform:translateY(-46px) scale(.4); opacity:0 } 60%{ transform:translateY(0) scale(1.25); opacity:1 } 100%{ transform:none } }
+.ripple-ring{ fill:none; stroke:var(--accent2); stroke-width:2; transform-box:fill-box; transform-origin:center; animation:ringOut .9s var(--ease-out) forwards; }
+@keyframes ringOut{ from{ transform:scale(.3); opacity:.9 } to{ transform:scale(3.2); opacity:0 } }
+
+.commits-list{ flex:1; }
+.commit-row{
+  display:flex; align-items:center; gap:12px; padding:0 18px 0 14px; cursor:pointer;
+  border-left:2px solid transparent; transition:background var(--fast) ease, border-color var(--fast) ease, opacity var(--mid) ease;
+}
+.commit-row:hover{ background:var(--surface1); }
+.commit-row.active{ background:var(--surface1); border-left-color:var(--accent2); }
+.commit-row.dim{ opacity:.35; }
+.commit-main{ flex:1; min-width:0; }
+.commit-msg{ font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.commit-meta{ font-size:11.5px; color:var(--text-dim); display:flex; gap:10px; }
+.commit-hash{ font-family:var(--mono); font-size:11.5px; color:var(--text-dim); }
+.chip{
+  font-size:11px; line-height:1; padding:1px 7px; border-radius:6px; border:1px solid; white-space:nowrap;
+  animation:chipIn .4s var(--ease-back);
+}
+@keyframes chipIn{ from{ opacity:0; transform:translateX(-8px) } to{ opacity:1; transform:none } }
+.chip.branch{ color:var(--accent2); border-color:rgba(255,122,26,.4); background:rgba(255,122,26,.1); }
+.chip.tag{ color:var(--lane3); border-color:rgba(255,176,32,.4); background:rgba(255,176,32,.1); }
+.chip.head{ color:#fff; border-color:transparent; background:var(--accent-grad); }
+
+/* ===== SECTION: PANEL CHI TIẾT COMMIT ===== */
+.detail{
+  position:absolute; top:42px; right:0; bottom:32px; width:380px; z-index:20;
+  background:var(--surface1); border-left:1px solid var(--border); box-shadow:var(--shadow);
+  transform:translateX(100%); transition:transform var(--mid) var(--ease-out);
+  display:flex; flex-direction:column;
+}
+.detail.open{ transform:none; }
+.detail-head{ display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--border); }
+.detail-head b{ font-family:var(--mono); font-size:12.5px; color:var(--accent2); }
+.detail-body{ flex:1; overflow:auto; padding:16px; }
+.detail-body .msg{ font-size:14px; font-weight:600; line-height:1.5; margin:0 0 14px; }
+.detail-meta{ display:grid; grid-template-columns:auto 1fr; gap:6px 12px; font-size:12.5px; color:var(--text-dim); margin-bottom:16px; }
+.detail-meta b{ color:var(--text); font-weight:500; }
+.detail-files-title{ font-size:12px; text-transform:uppercase; letter-spacing:.6px; color:var(--text-dim); margin:0 0 8px; }
+.detail-file{ display:flex; align-items:center; gap:9px; padding:7px 9px; border-radius:8px; background:var(--surface2); margin-bottom:6px; font-size:12.5px; }
+.detail-file .stat{ margin-left:auto; font-family:var(--mono); font-size:11.5px; }
+.stat .p{ color:var(--add) } .stat .m{ color:var(--del) }
+
+/* ===== SECTION: MÀN NHÁNH ===== */
+.branches-grid{ flex:1; overflow:auto; padding:18px 20px; display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; align-content:start; }
+.branch-card{
+  background:var(--surface1); border:1px solid var(--border); border-radius:var(--radius-lg); padding:16px;
+  display:flex; flex-direction:column; gap:12px;
+  transition:transform var(--mid) var(--ease-back), border-color var(--mid) ease, box-shadow var(--mid) ease;
+}
+.branch-card:hover{ transform:translateY(-3px); border-color:#34343c; box-shadow:var(--shadow); }
+.branch-card.current{ border-color:rgba(255,122,26,.4); box-shadow:0 0 0 1px rgba(255,122,26,.15); }
+.branch-top{ display:flex; align-items:center; gap:9px; }
+.branch-top svg{ width:16px; height:16px; color:var(--accent2); }
+.branch-name{ font-family:var(--mono); font-size:13.5px; font-weight:600; }
+.branch-info{ font-size:12px; color:var(--text-dim); display:flex; gap:12px; }
+.branch-actions{ display:flex; gap:8px; margin-top:auto; flex-wrap:wrap; }
+.empty-note{ padding:40px 20px; color:var(--text-dim); text-align:center; }
+
+/* ===== SECTION: TRẠNG THÁI DƯỚI ===== */
+.statusbar{
+  flex:none; height:32px; display:flex; align-items:center; gap:16px; padding:0 14px;
+  background:var(--surface1); border-top:1px solid var(--border); font-size:12px; color:var(--text-dim);
+}
+.statusbar .br{ color:var(--accent2); font-weight:600; display:flex; align-items:center; gap:6px; }
+.statusbar .spacer{ flex:1; }
+.sync-dot{ width:8px; height:8px; border-radius:50%; background:var(--add); box-shadow:0 0 8px var(--add); animation:pulse 2.4s ease-in-out infinite; }
+@keyframes pulse{ 0%,100%{ opacity:1 } 50%{ opacity:.45 } }
+.sb-item{ display:flex; align-items:center; gap:6px; }
+#sb-push, #sb-pull{ cursor:pointer; }
+#sb-push:hover, #sb-pull:hover{ color:var(--text); }
+
+/* ===== SECTION: COMMAND PALETTE ===== */
+#palette{ position:fixed; inset:0; z-index:60; display:flex; justify-content:center; padding-top:12vh; }
+#palette.hidden{ display:none; }
+.palette-backdrop{ position:absolute; inset:0; background:rgba(5,5,6,.55); backdrop-filter:blur(4px); opacity:0; transition:opacity var(--mid) ease; }
+#palette.show .palette-backdrop{ opacity:1; }
+.palette-box{
+  position:relative; width:560px; max-width:calc(100vw - 40px); height:fit-content; max-height:60vh;
+  background:var(--surface1); border:1px solid var(--border); border-radius:var(--radius-lg);
+  box-shadow:var(--shadow); overflow:hidden; display:flex; flex-direction:column;
+  transform:scale(.94) translateY(-8px); opacity:0; transition:transform var(--mid) var(--ease-back), opacity var(--mid) ease;
+}
+#palette.show .palette-box{ transform:none; opacity:1; }
+.palette-input{ width:100%; padding:16px 18px; font-size:15px; background:transparent; border:0; border-bottom:1px solid var(--border); color:var(--text); font-family:inherit; }
+.palette-input:focus{ outline:none; }
+.palette-list{ overflow:auto; padding:6px; }
+.palette-item{ display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:9px; cursor:pointer; font-size:13.5px; }
+.palette-item svg{ width:16px; height:16px; color:var(--text-dim); }
+.palette-item .hint{ margin-left:auto; font-size:11px; color:var(--text-dim); font-family:var(--mono); }
+.palette-item.active{ background:linear-gradient(90deg, rgba(255,59,48,.16), rgba(255,122,26,.06)); }
+.palette-item.active svg{ color:var(--accent2); }
+
+/* ===== SECTION: HỘP THOẠI TRONG APP (thay prompt/confirm của trình duyệt) ===== */
+#askbox{ position:fixed; inset:0; z-index:95; display:flex; align-items:center; justify-content:center; }
+#askbox.hidden{ display:none; }
+.ask-backdrop{ position:absolute; inset:0; background:rgba(5,5,6,.55); backdrop-filter:blur(4px); opacity:0; transition:opacity var(--mid) ease; }
+#askbox.show .ask-backdrop{ opacity:1; }
+.ask-box{
+  position:relative; width:440px; max-width:calc(100vw - 40px); max-height:calc(100vh - 60px); overflow:auto;
+  background:var(--surface1); border:1px solid var(--border); border-radius:var(--radius-lg);
+  box-shadow:var(--shadow); padding:20px 20px 16px; display:flex; flex-direction:column; gap:14px;
+  transform:scale(.94) translateY(-8px); opacity:0; transition:transform var(--mid) var(--ease-back), opacity var(--mid) ease;
+}
+#askbox.show .ask-box{ transform:none; opacity:1; }
+.ask-title{ font-size:15px; font-weight:600; }
+.ask-msg{ font-size:13px; color:var(--text-dim); line-height:1.55; white-space:pre-line; margin:0; }
+.ask-field{ display:flex; flex-direction:column; gap:6px; font-size:12.5px; color:var(--text-dim); }
+.ask-field input, .ask-field select{
+  width:100%; padding:10px 12px; font-size:13.5px; border-radius:9px; font-family:inherit;
+  background:var(--surface2); border:1px solid var(--border); color:var(--text);
+}
+.ask-field input:focus, .ask-field select:focus{ outline:none; border-color:rgba(255,122,26,.5); }
+.ask-actions{ display:flex; justify-content:flex-end; gap:8px; margin-top:4px; }
+.ask-actions .btn.danger{ background:linear-gradient(90deg,var(--accent1),var(--accent2)); border:0; color:#fff; }
+.ask-extras{ display:flex; flex-wrap:wrap; gap:8px; }
+.ask-extras .btn{ margin:0; }
+
+/* ===== SECTION: TOAST & TOOLTIP ===== */
+.toasts{ position:fixed; right:18px; bottom:46px; z-index:80; display:flex; flex-direction:column; gap:10px; align-items:flex-end; }
+.toast{
+  display:flex; align-items:center; gap:10px; padding:12px 16px; border-radius:var(--radius);
+  background:var(--surface2); border:1px solid var(--border); box-shadow:var(--shadow); font-size:13px;
+  transform:translateX(120%); opacity:0; transition:transform var(--mid) var(--ease-back), opacity var(--mid) ease;
+}
+.toast.in{ transform:none; opacity:1; }
+.toast.out{ transform:translateX(120%); opacity:0; }
+.toast .dot{ width:8px; height:8px; border-radius:50%; background:var(--accent2); flex:none; }
+.toast.ok .dot{ background:var(--add); }
+.tooltip{
+  position:fixed; z-index:70; max-width:280px; padding:7px 11px; border-radius:8px; font-size:12px;
+  background:#000; color:var(--text); border:1px solid var(--border); box-shadow:var(--shadow);
+  pointer-events:none; opacity:0; transform:translateY(4px); transition:opacity var(--fast) ease, transform var(--fast) var(--ease-out);
+}
+.tooltip.show{ opacity:1; transform:none; }
+
+/* ===== SECTION: MÀN CÔNG CỤ / CÀI ĐẶT ===== */
+.tools-wrap{ flex:1; overflow:auto; padding:16px 20px 28px; display:flex; flex-direction:column; gap:22px; }
+.tool-block{ display:flex; flex-direction:column; }
+.tool-head{ display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.tool-head b{ font-size:14px; font-weight:700; }
+.tool-head .spacer{ flex:1; }
+.tools-cards{ display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; }
+.settings-form{ display:flex; flex-direction:column; gap:10px; max-width:440px; }
+.settings-form .row{ display:flex; align-items:center; gap:9px; font-size:12.5px; color:var(--text-dim); }
+.op-banner{
+  flex:none; display:flex; align-items:center; gap:11px; padding:10px 16px;
+  background:rgba(255,176,32,.09); border-bottom:1px solid rgba(255,176,32,.32);
+  font-size:12.5px; color:var(--text);
+}
+.op-banner b{ color:#FFB020; }
+.op-banner svg{ color:#FFB020; flex:none; }
+.badge.U{ color:#FF7A1A; background:rgba(255,122,26,.16); }
+
+/* ===== SECTION: REDUCED MOTION ===== */
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{ animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
+  #cursor-glow{ display:none; }
+}
+</style>
+</head>
+<body>
+<div id="cursor-glow"></div>
+
+<!-- ===== SPLASH ===== -->
+<div id="splash">
+  <svg class="splash-logo" viewBox="0 0 120 120">
+    <path class="p1" d="M46 22 L46 98" stroke="#FF7A1A"/>
+    <path class="p2" d="M46 46 C 66 46, 66 34, 86 34" stroke="#FF4D6A"/>
+    <path class="p3" d="M18 60 L32 60 L38 44 L47 76 L54 60 L74 60" stroke="#FF3B30"/>
+    <circle class="c" cx="46" cy="22" r="6" stroke="#FFB020"/>
+    <circle class="c" cx="46" cy="98" r="6" stroke="#FFB020"/>
+    <circle class="c" cx="86" cy="34" r="6" stroke="#FF7A1A"/>
+  </svg>
+  <div class="splash-name">Git<b>Pulse</b></div>
+  <div class="splash-sub">Trình quản lý Git trực quan</div>
+</div>
+
+<!-- ===== WELCOME ===== -->
+<div id="welcome" class="hidden">
+  <svg class="welcome-mark" viewBox="0 0 120 120">
+    <path d="M46 22 L46 98" stroke="#FF7A1A" stroke-width="6" stroke-linecap="round"/>
+    <path d="M46 46 C 66 46, 66 34, 86 34" stroke="#FF4D6A" stroke-width="6" stroke-linecap="round" fill="none"/>
+    <circle cx="46" cy="22" r="7" fill="#0B0B0C" stroke="#FFB020" stroke-width="6"/>
+    <circle cx="46" cy="98" r="7" fill="#0B0B0C" stroke="#FFB020" stroke-width="6"/>
+    <circle cx="86" cy="34" r="7" fill="#0B0B0C" stroke="#FF7A1A" stroke-width="6"/>
+  </svg>
+  <h1>Chào mừng đến với GitPulse</h1>
+  <p>Mở một thư mục dự án để bắt đầu thao tác Git bằng nút bấm và sơ đồ trực quan — không cần gõ lệnh.</p>
+  <div class="repo-drop">
+    <button class="btn primary big" id="btn-open-repo">Chọn thư mục repo…</button>
+    <button class="btn big" id="btn-clone-repo">Nhân bản repo (clone)…</button>
+    <div class="sub" style="color:var(--text-dim);font-size:12px">Chọn thư mục chứa repo Git, hoặc thư mục bất kỳ để khởi tạo repo mới. Bạn có thể mở nhiều repo thành nhiều tab.</div>
+  </div>
+</div>
+
+<!-- ===== APP ===== -->
+<div id="app" class="hidden">
+  <!-- TAB BAR (khung cửa sổ do Windows vẽ) -->
+  <header class="tabbar">
+    <div class="tb-left">
+      <svg class="tb-logo" viewBox="0 0 120 120">
+        <path d="M46 22 L46 98" stroke="#FF7A1A" stroke-width="9" stroke-linecap="round"/>
+        <path d="M46 46 C 66 46, 66 34, 86 34" stroke="#FF5C8A" stroke-width="9" stroke-linecap="round" fill="none"/>
+        <circle cx="46" cy="22" r="7" fill="#0B0B0C" stroke="#FFB020" stroke-width="9"/>
+        <circle cx="46" cy="98" r="7" fill="#0B0B0C" stroke="#FFB020" stroke-width="9"/>
+        <circle cx="86" cy="34" r="7" fill="#0B0B0C" stroke="#FF7A1A" stroke-width="9"/>
+      </svg>
+      <div class="tb-name">Git<b>Pulse</b></div>
+    </div>
+    <div class="tb-center">
+      <div class="tabs" id="tabs"></div>
+      <button class="tab-add" id="tab-add" data-tip="Mở thư mục repo (thêm tab mới)" aria-label="Mở repo">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+      <nav class="nav" id="nav">
+        <div class="nav-indicator" id="nav-indicator"></div>
+        <button class="nav-item active" data-screen="changes" data-tip="Xem file đã sửa và tạo commit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11"/></svg>
+          <span class="label">Thay đổi</span><span class="count" id="count-changes">5</span>
+        </button>
+        <button class="nav-item" data-screen="history" data-tip="Xem lịch sử commit dạng sơ đồ nhánh">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M6 8.5v7M6 12h9.5"/></svg>
+          <span class="label">Lịch sử</span>
+        </button>
+        <button class="nav-item" data-screen="branches" data-tip="Quản lý nhánh: tạo, chuyển, gộp">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M18 6v12M18 12H6"/><circle cx="18" cy="6" r="2.5"/></svg>
+          <span class="label">Nhánh</span>
+        </button>
+        <button class="nav-item" data-screen="stash" data-tip="Lưu tạm thay đổi chưa commit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h16v10H4z"/><path d="M4 8l3-4h10l3 4M9 12h6"/></svg>
+          <span class="label">Stash</span>
+        </button>
+        <button class="nav-item" data-screen="tools" data-tip="Công cụ Git: tag, worktree, submodule, reflog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="8" cy="18" r="2" fill="currentColor" stroke="none"/></svg>
+          <span class="label">Công cụ</span>
+        </button>
+        <button class="nav-item" data-screen="settings" data-tip="Tuỳ chỉnh giao diện và hành vi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>
+          <span class="label">Cài đặt</span>
+        </button>
+      </nav>
+      <button class="collapse-btn" id="collapse" data-tip="Thu gọn / mở rộng thanh bên">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+    </aside>
+
+    <!-- CONTENT -->
+    <main class="content" id="content">
+      <!-- MÀN 1: THAY ĐỔI -->
+      <section class="screen active" id="screen-changes">
+        <div class="screen-head stagger">
+          <h2>Thay đổi</h2>
+          <span class="sub" id="changes-sub">5 file · 2 đã chọn</span>
+          <span class="spacer"></span>
+          <button class="btn sm" id="stage-all" data-tip="Đưa tất cả file vào vùng chờ commit">Chọn tất cả</button>
+          <button class="btn sm ghost" id="undo-btn" data-tip="Hoàn tác thao tác Git gần nhất (ví dụ: bỏ commit cuối)">Hoàn tác</button>
+        </div>
+        <div class="op-banner hidden" id="op-banner"></div>
+        <div class="changes-wrap">
+          <div class="files-col">
+            <div class="files-list" id="files-list"></div>
+            <div class="commit-box">
+              <textarea class="commit-input" id="commit-msg" placeholder="Mô tả commit (ví dụ: feat: thêm sơ đồ commit SVG)"></textarea>
+              <button class="btn primary big commit-btn" id="commit-btn" data-tip="Commit: lưu các file đã chọn thành một mốc trong lịch sử">
+                <span class="spinner hidden" id="commit-spin"></span>
+                <svg class="ic-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg>
+                <span class="lbl">COMMIT</span>
+              </button>
+            </div>
+          </div>
+          <div class="diff-col">
+            <div class="diff-head" id="diff-head">Chọn một file để xem thay đổi</div>
+            <div class="diff-body" id="diff-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MÀN 2: LỊCH SỬ -->
+      <section class="screen" id="screen-history">
+        <div class="screen-head stagger">
+          <h2>Lịch sử</h2>
+          <span class="sub" id="history-sub"></span>
+          <span class="spacer"></span>
+          <button class="btn sm ghost hidden" id="page-prev" data-tip="Trang commit trước">‹ Trước</button>
+          <span class="sub hidden" id="page-info"></span>
+          <button class="btn sm ghost hidden" id="page-next" data-tip="Trang commit tiếp theo">Sau ›</button>
+          <button class="btn sm ghost" id="refresh-graph" data-tip="Vẽ lại sơ đồ nhánh">Vẽ lại</button>
+        </div>
+        <div class="history-wrap">
+          <div class="graph-scroll" id="graph-scroll">
+            <div class="graph-inner">
+              <svg class="graph-svg" id="graph-svg"></svg>
+              <div class="commits-list" id="commits-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MÀN 3: NHÁNH -->
+      <section class="screen" id="screen-branches">
+        <div class="screen-head stagger">
+          <h2>Nhánh</h2>
+          <span class="sub" id="branches-sub"></span>
+          <span class="spacer"></span>
+          <button class="btn sm primary" id="new-branch" data-tip="Tạo nhánh mới từ nhánh hiện tại">Tạo nhánh</button>
+        </div>
+        <div class="branches-grid stagger" id="branches-grid"></div>
+      </section>
+
+      <!-- STASH -->
+      <section class="screen" id="screen-stash">
+        <div class="screen-head stagger">
+          <h2>Stash</h2>
+          <span class="sub" id="stash-sub"></span>
+          <span class="spacer"></span>
+          <button class="btn sm primary" id="stash-push" data-tip="Lưu tạm thay đổi chưa commit vào stash">Lưu tạm thay đổi</button>
+        </div>
+        <div class="branches-grid stagger" id="stash-list"></div>
+      </section>
+
+      <!-- CÔNG CỤ -->
+      <section class="screen" id="screen-tools">
+        <div class="screen-head stagger">
+          <h2>Công cụ</h2>
+          <span class="sub" id="tools-sub"></span>
+          <span class="spacer"></span>
+        </div>
+        <div class="tools-wrap stagger">
+          <div class="tool-block">
+            <div class="tool-head"><b>GitHub</b><span class="spacer"></span><button class="btn sm primary" id="gh-release" data-tip="Đẩy commit + tag lên GitHub và tạo Release">Đẩy lên GitHub…</button></div>
+            <div class="tools-cards"><div class="empty-note" id="gh-note">Đẩy nhánh hiện tại lên GitHub, tạo tag và Release (kèm mô tả, chọn Pre-release / Latest / Không, đính kèm file nếu cần).</div></div>
+          </div>
+          <div class="tool-block">
+            <div class="tool-head"><b>Tag</b><span class="spacer"></span><button class="btn sm primary" id="tag-new" data-tip="Tạo tag tại commit hiện tại">Tạo tag</button></div>
+            <div class="tools-cards" id="tag-list"></div>
+          </div>
+          <div class="tool-block">
+            <div class="tool-head"><b>Worktree</b><span class="spacer"></span><button class="btn sm" id="wt-new" data-tip="Thêm một thư mục làm việc song song">Thêm worktree…</button></div>
+            <div class="tools-cards" id="wt-list"></div>
+          </div>
+          <div class="tool-block">
+            <div class="tool-head"><b>Submodule</b><span class="spacer"></span><button class="btn sm" id="sub-add">Thêm submodule…</button><button class="btn sm ghost" id="sub-update">Cập nhật tất cả</button></div>
+            <div class="tools-cards" id="sub-list"></div>
+          </div>
+          <div class="tool-block">
+            <div class="tool-head"><b>Reflog</b><span class="sub" style="color:var(--text-dim);font-size:12px">Nhật ký di chuyển của HEAD — dùng để cứu commit đã mất</span></div>
+            <div class="tools-cards" id="reflog-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CÀI ĐẶT -->
+      <section class="screen" id="screen-settings">
+        <div class="screen-head stagger"><h2>Cài đặt</h2><span class="sub" id="settings-ver"></span></div>
+        <div class="tools-wrap stagger">
+          <div class="tool-block">
+            <div class="tool-head"><b>Remote</b><span class="spacer"></span><button class="btn sm" id="remote-add">Thêm remote…</button></div>
+            <div class="tools-cards" id="remote-list"></div>
+          </div>
+          <div class="tool-block">
+            <div class="tool-head"><b>Người dùng Git</b></div>
+            <div class="settings-form">
+              <input class="commit-input" id="cfg-name" placeholder="Tên (user.name)" style="height:auto;padding:9px 12px" />
+              <input class="commit-input" id="cfg-email" placeholder="Email (user.email)" style="height:auto;padding:9px 12px" />
+              <label class="row"><input type="checkbox" id="cfg-global" checked /> Áp dụng toàn cục (--global)</label>
+              <button class="btn sm primary" id="cfg-save" style="align-self:flex-start">Lưu thông tin</button>
+            </div>
+          </div>
+          <div class="tool-block">
+            <div class="tool-head"><b>Lối tắt</b></div>
+            <div class="settings-form">
+              <div class="row">Tạo biểu tượng GitPulse. Dùng cùng tên với bộ cài nên không tạo ra hai biểu tượng trùng nhau. Lối tắt Start Menu giúp GitPulse hiện trong danh sách ứng dụng của Windows.</div>
+              <button class="btn sm" id="shortcut-create" style="align-self:flex-start">Tạo lối tắt Desktop</button>
+              <button class="btn sm" id="shortcut-startmenu-create" style="align-self:flex-start">Tạo lối tắt Start Menu</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- STATUS BAR -->
+  <footer class="statusbar">
+    <span class="br">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7"/></svg>
+      <span id="sb-branch">—</span>
+    </span>
+    <span class="sb-item" id="sb-push" data-tip="Bấm để đẩy commit lên máy chủ">↑ 0 chờ đẩy</span>
+    <span class="sb-item" id="sb-pull" data-tip="Bấm để kéo commit về">↓ 0 chờ kéo</span>
+    <span class="spacer"></span>
+    <span class="sb-item" id="sb-sync"><span class="sync-dot"></span> Đã đồng bộ</span>
+    <span class="sb-item mono" id="sb-version" data-tip="Phiên bản ứng dụng">v0.1.0</span>
+  </footer>
+</div>
+
+<!-- PANEL CHI TIẾT COMMIT -->
+<aside class="detail" id="detail">
+  <div class="detail-head">
+    <b id="detail-hash">#000000</b>
+    <span class="spacer" style="flex:1"></span>
+    <button class="win-btn" id="detail-close" data-tip="Đóng chi tiết" style="width:32px;height:32px">
+      <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.3"/></svg>
+    </button>
+  </div>
+  <div class="detail-body" id="detail-body"></div>
+</aside>
+
+<!-- COMMAND PALETTE -->
+<div id="palette" class="hidden">
+  <div class="palette-backdrop" id="palette-backdrop"></div>
+  <div class="palette-box">
+    <input class="palette-input" id="palette-input" placeholder="Gõ lệnh… (Ctrl+K)" />
+    <div class="palette-list" id="palette-list"></div>
+  </div>
+</div>
+
+<!-- HỘP THOẠI TRONG APP -->
+<div id="askbox" class="hidden">
+  <div class="ask-backdrop" id="ask-backdrop"></div>
+  <div class="ask-box">
+    <div class="ask-title" id="ask-title"></div>
+    <div id="ask-body"></div>
+    <div class="ask-actions">
+      <button class="btn sm ghost" id="ask-cancel">Huỷ</button>
+      <button class="btn sm primary" id="ask-ok">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+/* =====================================================================
+   GitPulse - Giao diện giai đoạn 1 (dữ liệu mock, sẵn sàng gắn lệnh git)
+   ===================================================================== */
+"use strict";
+
+// ===== SECTION: TIỆN ÍCH =====
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ===== SECTION: CẦU NỐI BACKEND (Tauri) =====
+// Dùng API global do Tauri bơm vào (withGlobalTauri). Guard để chạy được cả
+// khi mở file bằng trình duyệt thường (chế độ xem trước).
+const TAURI = window.__TAURI__ || null;
+const PREVIEW = !TAURI;   // true khi mở file bằng trình duyệt thường (không có backend)
+async function invoke(cmd, args) {
+  if (TAURI && TAURI.core && TAURI.core.invoke) return TAURI.core.invoke(cmd, args);
+  return null; // chế độ xem trước không có backend
+}
+// Gọi command git có bắt lỗi: hiện toast đỏ và trả undefined nếu thất bại.
+async function gitCall(cmd, args) {
+  try { return await invoke(cmd, args); }
+  catch (e) { toast(typeof e === "string" ? e : (e && e.message) || "Lỗi không xác định", "warn"); return undefined; }
+}
+// Chặn thao tác ghi khi đang xem trước trong trình duyệt.
+function needApp() { if (PREVIEW) { toast("Chế độ xem trước: hãy chạy trong app GitPulse", "warn"); return true; } return false; }
+
+// ===== SECTION: TRẠNG THÁI =====
+// Dữ liệu mẫu bên dưới là giá trị khởi tạo cho chế độ xem trước; khi có
+// backend, các hàm load*() sẽ thay bằng dữ liệu git thật.
+let APP = { name: "GitPulse", version: "0.1.0", app_id: "" };
+
+let REPO = { name: "gitpulse", path: "D:\\GitPulse", branch: "main", ahead: 2, behind: 0 };
+
+// Các tab repo đang mở (như tab trình duyệt) + chỉ số tab đang xem.
+let REPOS = [];
+let activeRepo = -1;
+let ACTIVATE_GEN = 0;        // tăng mỗi lần đổi tab; kết quả nạp cũ bị bỏ qua nếu khác
+let STASHES = [];
+let pendingGraphDrop = null;
+const PAGE_SIZE = 1000;      // số commit mỗi trang lịch sử
+let PAGE = 1;                // trang lịch sử đang xem (bắt đầu từ 1)
+let COMMIT_TOTAL = 0;        // tổng số commit của repo (để chia trang)
+
+// Trạng thái thao tác đang dở (gộp/rebase/cherry-pick) + danh sách cho màn Công cụ/Cài đặt.
+let OP = { op: "none", conflicted: [], can_continue: false };
+let TAGS = [], WORKTREES = [], SUBMODULES = [], REFLOG = [], REMOTES = [];
+
+let CHANGES = [
+  { id: "f1", status: "M", path: "ui/index.html", staged: true,  plus: 412, minus: 38 },
+  { id: "f2", status: "A", path: "src-tauri/src/main.rs", staged: true, plus: 198, minus: 0, isNew: true },
+  { id: "f3", status: "M", path: "README.md", staged: false, plus: 54, minus: 12 },
+  { id: "f4", status: "D", path: "old/legacy.js", staged: false, plus: 0, minus: 96 },
+  { id: "f5", status: "M", path: "installer/setup.iss", staged: false, plus: 23, minus: 4 },
+];
+
+const DIFFS = {
+  f1: `@@ -1,12 +1,20 @@
+ <!doctype html>
+ <html lang="vi">
+ <head>
+   <meta charset="utf-8" />
+-  <title>GitPulse</title>
++  <title>GitPulse</title>
++  <meta name="color-scheme" content="dark" />
+ </head>
+ <body>
+-  <div id="app"></div>
++  <div id="splash">…</div>
++  <div id="app" class="hidden">…</div>
+ </body>
+ </html>`,
+  f2: `@@ -0,0 +1,14 @@
++// GitPulse - backend Tauri
++#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
++
++#[tauri::command]
++fn get_app_info() -> AppInfo { … }
++
++fn main() {
++    tauri::Builder::default()
++        .invoke_handler(tauri::generate_handler![get_app_info])
++        .run(tauri::generate_context!())
++        .expect("Lỗi khởi chạy GitPulse");
++}`,
+  f3: `@@ -10,6 +10,10 @@
+ ## Cách chạy dev
+ cargo tauri dev
++
++## Màu sắc giao diện
++- Nền: #0B0B0C
++- Nhấn: đỏ → cam (#FF3B30 → #FF7A1A)`,
+  f4: `@@ -1,5 +0,0 @@
+-// mã cũ đã bị gỡ bỏ
+-export function legacy() {
+-  return null;
+-}`,
+  f5: `@@ -30,5 +30,7 @@
+ [Setup]
+ AppName=GitPulse
+-AppVersion=0.0.9
++AppVersion=0.1.0
++DefaultDirName={localappdata}\\Programs\\GitPulse`,
+};
+
+// Commit: newest (index 0) → oldest. lane = làn vẽ, parents = tổ tiên trực tiếp.
+let COMMITS = [
+  { id: "c13", lane: 0, parents: ["c12"], branch: "main", tag: "v0.1.0", head: true,
+    msg: "feat(ui): sơ đồ commit SVG có animation", author: "Bạn", date: "2 giờ trước" },
+  { id: "c12", lane: 0, parents: ["c11"],
+    msg: "fix: canh lề thanh trạng thái", author: "Bạn", date: "5 giờ trước" },
+  { id: "c11", lane: 0, parents: ["c10", "c08"], merge: true,
+    msg: "Merge nhánh feature/graph vào main", author: "Bạn", date: "hôm qua" },
+  { id: "c10", lane: 0, parents: ["c09"],
+    msg: "docs: cập nhật README", author: "Bạn", date: "hôm qua" },
+  { id: "c09", lane: 0, parents: ["c06"],
+    msg: "chore: thêm script build", author: "Bạn", date: "hôm qua" },
+  { id: "c08", lane: 1, parents: ["c07"], branch: "feature/graph",
+    msg: "feat: vẽ làn nhánh nhiều màu", author: "Bạn", date: "2 ngày trước" },
+  { id: "c07", lane: 1, parents: ["c06"],
+    msg: "feat: tính toán làn commit", author: "Bạn", date: "2 ngày trước" },
+  { id: "c06", lane: 0, parents: ["c05"],
+    msg: "refactor: tách hàm dựng đồ thị", author: "Bạn", date: "3 ngày trước" },
+  { id: "c05", lane: 0, parents: ["c04"],
+    msg: "feat: khung xem diff", author: "Bạn", date: "3 ngày trước" },
+  { id: "c04", lane: 0, parents: ["c03", "c01"], merge: true,
+    msg: "Merge nhánh hotfix/statusbar", author: "Bạn", date: "5 ngày trước" },
+  { id: "c03", lane: 0, parents: ["c02"],
+    msg: "feat: thanh trạng thái dưới cùng", author: "Bạn", date: "5 ngày trước" },
+  { id: "c01", lane: 2, parents: ["c02"], branch: "hotfix/statusbar",
+    msg: "fix: đếm commit chờ đẩy sai", author: "Bạn", date: "6 ngày trước" },
+  { id: "c02", lane: 0, parents: ["c00"],
+    msg: "chore: khởi tạo dự án", author: "Bạn", date: "1 tuần trước" },
+  { id: "c00", lane: 0, parents: [], tag: "v0.0.1",
+    msg: "init: commit đầu tiên", author: "Bạn", date: "1 tuần trước" },
+];
+
+const COMMIT_FILES = [
+  { path: "ui/index.html", status: "M", plus: 412, minus: 38 },
+  { path: "src-tauri/src/main.rs", status: "M", plus: 66, minus: 4 },
+  { path: "README.md", status: "M", plus: 20, minus: 2 },
+];
+
+let BRANCHES = [
+  { name: "main", current: true, ahead: 2, behind: 0, tip: "c13" },
+  { name: "feature/graph", current: false, ahead: 0, behind: 0, tip: "c08" },
+  { name: "hotfix/statusbar", current: false, ahead: 1, behind: 0, tip: "c01" },
+];
+
+const LANE_COLORS = ["--lane1", "--lane2", "--lane3", "--lane4", "--lane5"];
+const laneColor = (l) => `var(${LANE_COLORS[l % LANE_COLORS.length]})`;
+const ROW_H = 46, LANE_GAP = 26, PAD_L = 30, PAD_T = 4;
+const MSG_Y = 16;   // tâm dòng mô tả commit trong hàng (để nút sơ đồ khớp chữ)
+
+// ===== SECTION: TAB REPO (nhiều repo như tab trình duyệt) =====
+function samePath(a, b) {
+  return String(a).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase() ===
+         String(b).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+function persistTabs() {
+  try { localStorage.setItem("gitpulse.tabs", JSON.stringify({ paths: REPOS.map((r) => r.path), active: activeRepo })); } catch (e) {}
+}
+function savedTabs() {
+  try { return JSON.parse(localStorage.getItem("gitpulse.tabs") || "null"); } catch (e) { return null; }
+}
+
+function renderTabs() {
+  $("#tabs").innerHTML = REPOS.map((r, i) => `
+    <div class="tab ${i === activeRepo ? "active" : ""}" data-i="${i}" title="${escapeHtml(r.path)}">
+      <span class="tname">${escapeHtml(r.name)}</span>
+      ${r.branch ? `<span class="tbr">${escapeHtml(r.branch)}</span>` : ""}
+      <button class="tclose" data-close="${i}" aria-label="Đóng tab">
+        <svg width="10" height="10" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.3"/></svg>
+      </button>
+    </div>`).join("");
+  $$(".tab").forEach((el) => {
+    el.onclick = () => activate(+el.dataset.i);
+    $(".tclose", el).onclick = (e) => { e.stopPropagation(); closeTab(+e.currentTarget.dataset.close); };
+  });
+}
+
+/** Hộp thoại chọn thư mục (tauri-plugin-dialog); dự phòng nhập tay. */
+async function pickFolder() {
+  if (TAURI && TAURI.dialog && TAURI.dialog.open) {
+    try {
+      const r = await TAURI.dialog.open({ directory: true, multiple: false, title: "Chọn thư mục repo" });
+      if (r) return typeof r === "string" ? r : String(r);
+    } catch (e) {}
+  }
+  return PREVIEW ? null : await askText("Mở repo", "Đường dẫn thư mục repo");
+}
+
+async function openFolder() {
+  if (needApp()) return;
+  const path = await pickFolder();
+  if (path) await addRepo(path);
+}
+
+async function addRepo(path) {
+  const info = await gitCall("git_open", { path });
+  if (info === undefined) return;
+  if (info.is_repo) return activateNew(info);
+  if (!await askConfirm(`Thư mục "${info.name}" chưa phải repo Git.\nKhởi tạo repo Git mới tại đây?`, { title: "Khởi tạo repo", ok: "Khởi tạo" })) return;
+  const made = await gitCall("git_init", { path });
+  if (made !== undefined) activateNew(made);
+}
+
+async function activateNew(info) {
+  const i = REPOS.findIndex((r) => samePath(r.path, info.path));
+  if (i >= 0) return activate(i);
+  REPOS.push({ path: info.path, name: info.name, branch: info.branch || "" });
+  await activate(REPOS.length - 1);
+  toast("Đã mở repo " + info.name, "ok");
+}
+
+async function activate(i) {
+  if (i < 0 || i >= REPOS.length) return;
+  const gen = ++ACTIVATE_GEN;   // huỷ kết quả nạp của tab cũ nếu người dùng đổi tab nhanh
+  activeRepo = i;
+  REPO = { name: REPOS[i].name, path: REPOS[i].path, branch: REPOS[i].branch || "", ahead: 0, behind: 0 };
+  PAGE = 1;   // mỗi tab bắt đầu ở trang commit đầu
+  persistTabs();
+  $("#welcome").classList.add("hidden");
+  $("#detail").classList.remove("open");
+  renderTabs();
+  await refreshAll(gen);
+  if (gen !== ACTIVATE_GEN) return;   // đã chuyển sang tab khác → không vẽ đè
+  moveIndicator();
+}
+
+async function closeTab(i) {
+  if (!Number.isInteger(i) || i < 0 || i >= REPOS.length) return;
+  REPOS.splice(i, 1);
+  if (!REPOS.length) {
+    activeRepo = -1;
+    REPO = { name: "", path: "", branch: "", ahead: 0, behind: 0 };
+    persistTabs();
+    renderTabs();
+    $("#welcome").classList.remove("hidden");
+    return;
+  }
+  await activate(Math.min(i, REPOS.length - 1));
+}
+
+// ===== SECTION: NẠP DỮ LIỆU GIT =====
+async function loadStatus() { const r = await invoke("git_status", { repo: REPO.path }); if (Array.isArray(r)) CHANGES = r; }
+async function loadLog() {
+  let r = await invoke("git_log_graph", { repo: REPO.path, offset: (PAGE - 1) * PAGE_SIZE, limit: PAGE_SIZE });
+  // Trang đang xem vượt quá số commit hiện có (vd: vừa hoàn tác commit) → về trang 1.
+  if (r && Array.isArray(r.commits) && !r.commits.length && PAGE > 1) {
+    PAGE = 1;
+    r = await invoke("git_log_graph", { repo: REPO.path, offset: 0, limit: PAGE_SIZE });
+  }
+  if (r && Array.isArray(r.commits)) { COMMITS = r.commits; COMMIT_TOTAL = r.total || 0; }
+}
+async function loadBranches() { const r = await invoke("git_branches", { repo: REPO.path }); if (Array.isArray(r)) BRANCHES = r; }
+async function loadStashes() { const r = await invoke("git_stash_list", { repo: REPO.path }); STASHES = Array.isArray(r) ? r : []; }
+async function loadOpState() { const r = await invoke("git_op_state", { repo: REPO.path }); if (r) OP = r; }
+async function loadTags() { const r = await invoke("git_tags", { repo: REPO.path }); TAGS = Array.isArray(r) ? r : []; }
+async function loadWorktrees() { const r = await invoke("git_worktrees", { repo: REPO.path }); WORKTREES = Array.isArray(r) ? r : []; }
+async function loadSubmodules() { const r = await invoke("git_submodules", { repo: REPO.path }); SUBMODULES = Array.isArray(r) ? r : []; }
+async function loadReflog() { const r = await invoke("git_reflog", { repo: REPO.path }); REFLOG = Array.isArray(r) ? r : []; }
+async function loadRemotes() { const r = await invoke("git_remotes", { repo: REPO.path }); REMOTES = Array.isArray(r) ? r : []; }
+
+/** Nạp lại toàn bộ dữ liệu của tab đang mở rồi vẽ lại các màn hình.
+ *  `gen` (tuỳ chọn): nếu tab đã đổi trong lúc nạp thì bỏ qua, không vẽ dữ liệu cũ. */
+async function refreshAll(gen) {
+  if (activeRepo < 0) return;
+  const path = REPO.path;
+  try { await Promise.all([loadStatus(), loadLog(), loadBranches(), loadOpState()]); }
+  catch (e) { toast(typeof e === "string" ? e : "Không đọc được repo", "warn"); }
+  if (gen !== undefined && (gen !== ACTIVATE_GEN || path !== REPO.path)) return;
+  const cur = BRANCHES.find((b) => b.current);
+  if (cur) { REPO.branch = cur.name; REPOS[activeRepo].branch = cur.name; renderTabs(); }
+  renderOpBanner();
+  renderChanges();
+  renderHistory(false);
+  renderBranches();
+  updateStatusbar();
+  loadStashes().then(renderStashes);
+}
+
+// ===== SECTION: SPLASH → APP =====
+async function boot() {
+  const info = await invoke("get_app_info");
+  if (info) Object.assign(APP, info);
+  $("#sb-version").textContent = "v" + APP.version;
+  $("#settings-ver").textContent = "Phiên bản " + APP.version;
+
+  const splashMs = REDUCED ? 150 : 1500;
+  await sleep(splashMs);
+  $("#splash").classList.add("out");
+  await sleep(REDUCED ? 0 : 420);
+  $("#splash").remove();
+  $("#app").classList.remove("hidden");
+}
+
+/** Khởi động: mở lại các tab đã lưu, nếu không có thì hiện màn chào. */
+async function restoreTabs() {
+  const saved = PREVIEW ? null : savedTabs();
+  if (saved && Array.isArray(saved.paths)) {
+    for (const p of saved.paths) {
+      let info = null;
+      try { info = await invoke("git_open", { path: p }); } catch (e) { info = null; }
+      if (info && info.is_repo) REPOS.push({ path: info.path, name: info.name, branch: info.branch || "" });
+    }
+    if (REPOS.length) return activate(Math.min(saved.active || 0, REPOS.length - 1));
+  }
+  if (PREVIEW) { REPOS = [{ path: "D:\\GitPulse", name: "gitpulse", branch: "main" }]; return activate(0); }
+  $("#welcome").classList.remove("hidden");
+}
+
+// ===== SECTION: CHECKBOX DẤU TÍCH VẼ NÉT =====
+function checkSvg() {
+  return '<span class="check"><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg></span>';
+}
+
+// ===== SECTION: RENDER MÀN THAY ĐỔI =====
+function renderChanges(keepId) {
+  const list = $("#files-list");
+  if (!CHANGES.length) {
+    list.innerHTML = '<div class="empty-note">Không có thay đổi nào.</div>';
+    $("#diff-head").textContent = "Chọn một file để xem thay đổi";
+    $("#diff-body").innerHTML = "";
+    updateChangesSub();
+    return;
+  }
+  list.innerHTML = CHANGES.map((f) => `
+    <div class="file-row ${f.staged ? "staged" : ""} ${keepId === f.id ? "sel-diff" : ""}" data-id="${escapeHtml(f.id)}">
+      ${checkSvg()}
+      <span class="badge ${f.status}">${f.status}</span>
+      <span class="file-name">${escapeHtml(f.path)}</span>
+    </div>`).join("");
+  $$(".file-row", list).forEach((row) => {
+    row.onclick = () => {
+      $$(".file-row", list).forEach((r) => r.classList.remove("sel-diff"));
+      row.classList.add("sel-diff");
+      showDiff(row.dataset.id);
+    };
+    $(".check", row).onclick = (e) => { e.stopPropagation(); toggleStage(row.dataset.id); };
+  });
+  updateChangesSub();
+  const sel = keepId && CHANGES.some((c) => c.id === keepId) ? keepId : CHANGES[0].id;
+  const row = $$(".file-row", list).find((r) => r.dataset.id === sel);
+  if (row) { row.classList.add("sel-diff"); showDiff(sel); }
+}
+
+/** Tick/bỏ tick một file → stage / unstage thật. */
+async function toggleStage(id) {
+  const f = CHANGES.find((c) => c.id === id);
+  if (!f || needApp()) return;
+  const r = await gitCall(f.staged ? "git_unstage" : "git_stage", { repo: REPO.path, paths: [f.path] });
+  if (r === undefined) return;
+  await loadStatus();
+  renderChanges(id);
+  updateStatusbar();
+}
+
+function updateChangesSub() {
+  const n = CHANGES.length, s = CHANGES.filter((c) => c.staged).length;
+  $("#changes-sub").textContent = `${n} file · ${s} đã chọn`;
+  $("#count-changes").textContent = n;
+}
+
+async function showDiff(id) {
+  const f = CHANGES.find((c) => c.id === id);
+  if (!f) return;
+  const conflicted = OP.conflicted.includes(f.path);
+  $("#diff-head").innerHTML = `${escapeHtml(f.path)} &nbsp;·&nbsp; <span class="stat"><span class="p">+${f.plus}</span> <span class="m">−${f.minus}</span></span>${f.staged ? ' &nbsp;·&nbsp; <span class="chip branch">đã chọn</span>' : ""}${conflicted ? `
+    <span class="spacer" style="flex:1"></span>
+    <button class="btn sm" data-side="ours" data-tip="Giữ nguyên bản trên nhánh đang đứng">Giữ của tôi</button>
+    <button class="btn sm" data-side="theirs" data-tip="Giữ bản của nhánh/commit đang được áp vào">Giữ của họ</button>
+    <button class="btn sm ghost" data-side="done" data-tip="File đã sửa tay xong, đánh dấu đã xử lý">Đã xong</button>` : ""}`;
+  if (conflicted) $$("#diff-head button[data-side]").forEach((b) => (b.onclick = () => resolveFile(f.path, b.dataset.side)));
+  let diff = "";
+  if (PREVIEW) diff = DIFFS[id] || "";
+  else {
+    try { diff = (await invoke("git_diff", { repo: REPO.path, path: f.path, staged: f.staged })) || ""; }
+    catch (e) { toast(String(e), "warn"); }
+  }
+  let n = 0;
+  const lines = diff.split("\n").map((ln) => {
+    let cls = "";
+    if (ln.startsWith("@@")) cls = "hunk";
+    else if (ln.startsWith("+")) cls = "add";
+    else if (ln.startsWith("-")) cls = "del";
+    n++;
+    return `<div class="diff-line ${cls}"><span class="ln">${n}</span>${escapeHtml(ln)}</div>`;
+  });
+  $("#diff-body").innerHTML = lines.join("");
+}
+
+// ===== SECTION: COMMIT =====
+async function doCommit() {
+  const btn = $("#commit-btn");
+  const staged = CHANGES.filter((c) => c.staged);
+  if (!staged.length) { toast("Chưa chọn file nào để commit", "warn"); return; }
+  const msg = $("#commit-msg").value.trim();
+  if (!msg) { toast("Nhập mô tả commit", "warn"); return; }
+  if (needApp()) return;
+
+  btn.disabled = true;
+  $("#commit-spin").classList.remove("hidden");
+  const out = await gitCall("git_commit", { repo: REPO.path, message: msg });
+  $("#commit-spin").classList.add("hidden");
+  btn.disabled = false;
+  if (out === undefined) return;
+
+  btn.classList.add("done");
+  $("#commit-msg").value = "";
+  PAGE = 1;   // commit mới nằm ở trang đầu
+  try { await Promise.all([loadStatus(), loadLog(), loadBranches()]); } catch (e) {}
+  renderChanges();
+  updateStatusbar();
+  toast("Đã commit " + staged.length + " file", "ok");
+  pendingGraphDrop = COMMITS[0] ? COMMITS[0].id : null;
+
+  await sleep(REDUCED ? 80 : 150);   // đủ cho hiệu ứng commit "rơi" vào, không bắt người dùng chờ
+  btn.classList.remove("done");
+  await switchScreen("history");   // mở sơ đồ để thấy commit mới "rơi" vào
+}
+
+// ===== SECTION: SƠ ĐỒ COMMIT (SVG) =====
+function graphAncestors(id) {
+  const byId = {}; COMMITS.forEach((c) => (byId[c.id] = c));
+  const set = new Set(); const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop();
+    if (set.has(cur)) continue;
+    set.add(cur);
+    const c = byId[cur];
+    if (c) c.parents.forEach((p) => stack.push(p));
+  }
+  return set;
+}
+
+function renderHistory(animateAll) {
+  const svg = $("#graph-svg");
+  const list = $("#commits-list");
+  if (!COMMITS.length) {
+    svg.innerHTML = ""; svg.setAttribute("width", 0); svg.setAttribute("height", 0);
+    list.innerHTML = '<div class="empty-note">Chưa có commit nào.</div>';
+    $("#history-sub").textContent = "";
+    renderPager();
+    return;
+  }
+  const drop = pendingGraphDrop;
+  const anim = animateAll && !drop;   // có commit mới → chỉ hoạt hoạ riêng nút đó
+  const laneX = (l) => PAD_L + l * LANE_GAP;
+  // Căn tâm nút với dòng MÔ TẢ commit (không phải tâm hàng 2 dòng) để mắt đọc khớp với chữ.
+  const yOf = (i) => i * ROW_H + MSG_Y;
+  const total = COMMITS.length;
+  const maxLane = Math.max(...COMMITS.map((c) => c.lane));
+  const W = PAD_L * 2 + maxLane * LANE_GAP;
+  const H = total * ROW_H;
+  svg.setAttribute("width", W);
+  svg.setAttribute("height", H);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+  const idx = {}; COMMITS.forEach((c, i) => (idx[c.id] = i));
+  let paths = "", nodes = "", defs = "";
+  COMMITS.forEach((c) => (c.parents || []).forEach((pid) => {
+    const j = idx[pid]; if (j === undefined) return;
+    const x1 = laneX(c.lane), y1 = yOf(idx[c.id]);
+    const x2 = laneX(COMMITS[j].lane), y2 = yOf(j);
+    const d = x1 === x2
+      ? `M${x1} ${y1} L${x2} ${y2}`
+      : `M${x1} ${y1} C ${x1} ${(y1 + y2) / 2}, ${x2} ${(y1 + y2) / 2}, ${x2} ${y2}`;
+    const delay = anim ? ((total - 1 - idx[c.id]) * 0.05).toFixed(2) : 0;
+    paths += `<path class="link ${anim ? "" : "instant"}" data-child="${c.id}" data-parent="${pid}" d="${d}" stroke="${laneColor(c.lane)}" style="stroke-dasharray:600;stroke-dashoffset:${anim ? 600 : 0};transition:stroke-dashoffset .5s var(--ease-out) ${delay}s"></path>`;
+  }));
+
+  COMMITS.forEach((c, i) => {
+    const x = laneX(c.lane), y = yOf(i);
+    const col = laneColor(c.lane);
+    const r = c.merge ? 8 : 7;
+    const delay = anim ? ((total - 1 - i) * 0.05 + 0.15).toFixed(2) : 0;
+    const cls = anim ? "node-pop" : (drop === c.id ? "node-drop" : "instant");
+    const rx = drop === c.id ? `<circle class="ripple-ring" cx="${x}" cy="${y}" r="${r}"></circle>` : "";
+    const headRing = c.head ? `<circle class="head-ring" cx="${x}" cy="${y}" r="${r + 3}"></circle>` : "";
+    const shape = c.merge
+      ? `<rect x="${x - r}" y="${y - r}" width="${r * 2}" height="${r * 2}" rx="3" fill="${col}" stroke="#0B0B0C" stroke-width="2"/>`
+      : `<circle class="node" cx="${x}" cy="${y}" r="${r}" fill="${c.head ? "var(--accent2)" : col}"/>`;
+    nodes += `<g class="commit ${anim ? "anim" : "instant"}" data-id="${c.id}" style="${anim ? "" : "transition:none"}">
+      ${rx}${headRing}<g class="${cls}" style="animation-delay:${delay}s;color:${col}">${shape}</g></g>`;
+  });
+
+  svg.innerHTML = defs + paths + nodes;
+
+  // danh sách commit bên phải
+  list.innerHTML = COMMITS.map((c, i) => `
+    <div class="commit-row ${c.head ? "active" : ""}" data-id="${escapeHtml(c.id)}" style="height:${ROW_H}px">
+      <div class="commit-main">
+        <div class="commit-msg">${escapeHtml(c.msg)}</div>
+        <div class="commit-meta"><span class="commit-hash">${escapeHtml(c.id)}</span><span>${escapeHtml(c.author)}</span><span>${escapeHtml(c.date)}</span></div>
+      </div>
+      ${c.head ? '<span class="chip head">HEAD</span>' : ""}
+      ${c.tag ? `<span class="chip tag">${escapeHtml(c.tag)}</span>` : ""}
+      ${c.branch ? `<span class="chip branch">${escapeHtml(c.branch)}</span>` : ""}
+    </div>`).join("");
+
+  // hoạt hoạ vẽ path
+  if (animateAll) requestAnimationFrame(() => {
+    $$("#graph-svg path.link").forEach((p) => { p.style.strokeDashoffset = 0; });
+  });
+  if (pendingGraphDrop) {
+    // tô sáng ripple xong thì bỏ
+    setTimeout(() => { pendingGraphDrop = null; }, 900);
+  }
+
+  bindGraphHover();
+  $("#history-sub").textContent = `${COMMIT_TOTAL || total} commit · ${BRANCHES.length} nhánh`;
+  renderPager();
+  $$(".commit-row").forEach((row) => (row.onclick = () => openDetail(row.dataset.id)));
+}
+
+/** Nút chuyển trang lịch sử: chỉ hiện khi repo có nhiều hơn một trang. */
+function renderPager() {
+  const pages = Math.max(1, Math.ceil(COMMIT_TOTAL / PAGE_SIZE));
+  const multi = pages > 1;
+  $("#page-info").textContent = `Trang ${PAGE}/${pages}`;
+  ["#page-prev", "#page-info", "#page-next"].forEach((s) => $(s).classList.toggle("hidden", !multi));
+  $("#page-prev").disabled = PAGE <= 1;
+  $("#page-next").disabled = PAGE >= pages;
+}
+
+async function gotoPage(n) {
+  const pages = Math.max(1, Math.ceil(COMMIT_TOTAL / PAGE_SIZE));
+  if (n < 1 || n > pages || n === PAGE) return;
+  PAGE = n;
+  try { await loadLog(); } catch (e) {}
+  renderHistory(false);
+  $("#graph-scroll").scrollTop = 0;
+}
+
+function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+function bindGraphHover() {
+  const svg = $("#graph-svg");
+  const clear = () => {
+    $$("g.commit", svg).forEach((g) => g.classList.remove("dim", "hl"));
+    $$("path.link", svg).forEach((p) => p.classList.remove("dim", "hl"));
+    $$(".commit-row").forEach((r) => r.classList.remove("dim"));
+  };
+  $$(".commit-row").forEach((row) => {
+    row.onmouseenter = () => {
+      const anc = graphAncestors(row.dataset.id);
+      clear();
+      $$("g.commit", svg).forEach((g) => g.classList.add(anc.has(g.dataset.id) ? "hl" : "dim"));
+      $$("path.link", svg).forEach((p) => p.classList.add(anc.has(p.dataset.child) && anc.has(p.dataset.parent) ? "hl" : "dim"));
+      $$(".commit-row").forEach((r) => { if (!anc.has(r.dataset.id)) r.classList.add("dim"); });
+    };
+    row.onmouseleave = clear;
+  });
+}
+
+// ===== SECTION: PANEL CHI TIẾT =====
+async function openDetail(id) {
+  const c = COMMITS.find((x) => x.id === id);
+  if (!c) return;
+  $("#detail-hash").textContent = "#" + c.id;
+  $("#detail").classList.add("open");
+  $$(".commit-row").forEach((r) => r.classList.toggle("active", r.dataset.id === id));
+  $("#detail-body").innerHTML = '<div class="empty-note">Đang tải…</div>';
+  let d;
+  if (PREVIEW) {
+    d = { hash: c.id, msg: c.msg, author: c.author, date: c.date, branch: c.branch, tag: c.tag, files: COMMIT_FILES };
+  } else {
+    try { d = await invoke("git_show_commit", { repo: REPO.path, id }); }
+    catch (e) { toast(String(e), "warn"); }
+  }
+  if (!d) { $("#detail-body").innerHTML = '<div class="empty-note">Không đọc được chi tiết commit.</div>'; return; }
+  const files = d.files || [];
+  $("#detail-body").innerHTML = `
+    <p class="msg">${escapeHtml(d.msg || "(không có mô tả)")}</p>
+    <div class="detail-meta">
+      <span>Mã</span><b class="mono">${escapeHtml(d.hash)}</b>
+      <span>Tác giả</span><b>${escapeHtml(d.author)}</b>
+      <span>Thời gian</span><b>${escapeHtml(d.date)}</b>
+      <span>Nhánh</span><b>${escapeHtml(d.branch || "—")}</b>
+      <span>Tag</span><b>${escapeHtml(d.tag || "—")}</b>
+    </div>
+    <p class="detail-files-title">File thay đổi</p>
+    ${files.length ? files.map((f) => `
+      <div class="detail-file">
+        <span class="badge ${f.status}">${f.status}</span>
+        <span class="file-name mono" style="font-size:12px">${escapeHtml(f.path)}</span>
+        <span class="stat"><span class="p">+${f.plus}</span> <span class="m">−${f.minus}</span></span>
+      </div>`).join("") : '<div class="empty-note" style="padding:10px">Không có file.</div>'}
+    <div class="branch-actions" style="margin-top:18px">
+      <button class="btn sm" id="detail-pick" data-tip="Áp commit này lên nhánh hiện tại">Cherry-pick</button>
+      <button class="btn sm ghost" id="detail-reset" data-tip="Đưa nhánh hiện tại về commit này">Đưa nhánh về đây…</button>
+    </div>`;
+  $("#detail-pick").onclick = () => cherryPick(d.hash);
+  $("#detail-reset").onclick = () => resetTo(d.hash);
+}
+
+// ===== SECTION: MÀN NHÁNH =====
+function renderBranches() {
+  const grid = $("#branches-grid");
+  if (!BRANCHES.length) { grid.innerHTML = '<div class="empty-note">Chưa có nhánh nào.</div>'; $("#branches-sub").textContent = ""; return; }
+  grid.innerHTML = BRANCHES.map((b) => `
+    <div class="branch-card ${b.current ? "current" : ""}" data-name="${escapeHtml(b.name)}">
+      <div class="branch-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7M18 6v12M18 12H6"/><circle cx="18" cy="6" r="2.5"/></svg>
+        <span class="branch-name">${escapeHtml(b.name)}</span>
+        ${b.current ? '<span class="chip head">hiện tại</span>' : ""}
+      </div>
+      <div class="branch-info"><span>↑ ${b.ahead} chờ đẩy</span><span>↓ ${b.behind} chờ kéo</span><span class="mono">@${escapeHtml(b.tip)}</span></div>
+      <div class="branch-actions">
+        ${b.current ? "" : `<button class="btn sm" data-act="switch">Chuyển</button>`}
+        ${b.current ? `<button class="btn sm ghost" data-act="merge">Gộp nhánh…</button>` : `<button class="btn sm ghost" data-act="merge">Gộp</button>`}
+        ${b.current ? "" : `<button class="btn sm ghost" data-act="rebase" data-tip="Rebase nhánh hiện tại lên nhánh này">Rebase</button>`}
+        ${b.current ? "" : `<button class="btn sm ghost" data-act="delete">Xoá</button>`}
+      </div>
+    </div>`).join("");
+  $("#branches-sub").textContent = `${BRANCHES.length} nhánh cục bộ`;
+  $$("#branches-grid .branch-card").forEach((card) => {
+    $$("button[data-act]", card).forEach((btn) => { btn.onclick = () => branchAction(card.dataset.name, btn.dataset.act); });
+  });
+}
+
+async function branchAction(name, act) {
+  if (needApp()) return;
+  if (act === "switch") {
+    if (!await askConfirm(`Chuyển sang nhánh "${name}"?`, { title: "Chuyển nhánh", ok: "Chuyển" })) return;
+    const r = await gitCall("git_checkout", { repo: REPO.path, branch: name });
+    if (r === undefined) return;
+    toast("Đã chuyển sang nhánh " + name, "ok");
+  } else if (act === "merge") {
+    const cur = (BRANCHES.find((b) => b.current) || {}).name || REPO.branch;
+    if (!await askConfirm(`Gộp nhánh "${name}" vào "${cur}"?`, { title: "Gộp nhánh", ok: "Gộp" })) return;
+    const r = await gitCall("git_merge", { repo: REPO.path, branch: name });
+    if (r !== undefined) toast("Đã gộp nhánh " + name, "ok");
+  } else if (act === "rebase") {
+    const cur = (BRANCHES.find((b) => b.current) || {}).name || REPO.branch;
+    if (!await askConfirm(`Rebase nhánh "${cur}" lên "${name}"?`, { title: "Rebase", ok: "Rebase" })) return;
+    const r = await gitCall("git_rebase", { repo: REPO.path, onto: name });
+    if (r !== undefined) toast("Đã rebase lên " + name, "ok");
+  } else if (act === "delete") {
+    if (!await askConfirm(`Xoá nhánh "${name}"? Chỉ xoá được nhánh đã hợp nhất.`, { title: "Xoá nhánh", ok: "Xoá", danger: true })) return;
+    const r = await gitCall("git_delete_branch", { repo: REPO.path, name });
+    if (r === undefined) return;
+    toast("Đã xoá nhánh " + name, "ok");
+  }
+  await refreshAll();
+}
+
+async function newBranchDialog() {
+  if (needApp()) return;
+  const name = await askText("Tạo nhánh mới", "Tên nhánh mới (tạo từ nhánh hiện tại)", "feature/moi");
+  if (!name) return;
+  const r = await gitCall("git_create_branch", { repo: REPO.path, name });
+  if (r === undefined) return;
+  toast("Đã tạo nhánh " + name, "ok");
+  await refreshAll();
+}
+
+// ===== SECTION: MÀN STASH =====
+function renderStashes() {
+  const grid = $("#stash-list");
+  if (!grid) return;
+  if (!STASHES.length) { grid.innerHTML = '<div class="empty-note">Chưa có stash nào. Bấm "Lưu tạm thay đổi" để tạo.</div>'; $("#stash-sub").textContent = ""; return; }
+  grid.innerHTML = STASHES.map((s) => `
+    <div class="branch-card" data-index="${s.index}">
+      <div class="branch-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h16v10H4z"/><path d="M4 8l3-4h10l3 4M9 12h6"/></svg>
+        <span class="branch-name">${escapeHtml(s.ref)}</span>
+      </div>
+      <div class="branch-info"><span>${escapeHtml(s.msg)}</span></div>
+      <div class="branch-info"><span>${escapeHtml(s.date)}</span></div>
+      <div class="branch-actions">
+        <button class="btn sm" data-act="pop">Hiện lại</button>
+        <button class="btn sm ghost" data-act="apply">Áp dụng</button>
+        <button class="btn sm ghost" data-act="drop">Bỏ</button>
+      </div>
+    </div>`).join("");
+  $("#stash-sub").textContent = `${STASHES.length} stash`;
+  $$("#stash-list .branch-card").forEach((card) => {
+    $$("button[data-act]", card).forEach((btn) => { btn.onclick = () => stashAction(+card.dataset.index, btn.dataset.act); });
+  });
+}
+
+async function stashAction(index, act) {
+  if (needApp()) return;
+  let cmd = "git_stash_apply", args = { repo: REPO.path, index };
+  if (act === "pop") { args.pop = true; }
+  else if (act === "drop") { cmd = "git_stash_drop"; if (!await askConfirm("Xoá stash này?", { title: "Xoá stash", ok: "Xoá", danger: true })) return; }
+  else if (!await askConfirm("Áp dụng stash vào vùng làm việc (giữ lại trong danh sách)?")) return;
+  const r = await gitCall(cmd, args);
+  if (r === undefined) return;
+  toast(act === "drop" ? "Đã xoá stash" : "Đã áp dụng stash", "ok");
+  await refreshAll();
+}
+
+async function stashPush() {
+  if (needApp()) return;
+  const msg = await askText("Lưu tạm thay đổi (stash)", "Mô tả stash (có thể bỏ trống)");
+  if (msg === null) return;
+  const r = await gitCall("git_stash_push", { repo: REPO.path, message: msg.trim() });
+  if (r === undefined) return;
+  toast("Đã lưu tạm thay đổi", "ok");
+  await refreshAll();
+}
+
+/** Đẩy / kéo / fetch remote (dùng chung cho statusbar và Command Palette). */
+async function remoteAction(cmd, label) {
+  if (needApp()) return;
+  toast(label + " đang chạy…");
+  const r = await gitCall(cmd, { repo: REPO.path });
+  if (r === undefined) return;
+  toast(label + " xong", "ok");
+  await refreshAll();
+}
+
+/** Đưa tất cả file chưa chọn vào vùng staged. */
+async function stageAll() {
+  if (needApp()) return;
+  const paths = CHANGES.filter((c) => !c.staged).map((c) => c.path);
+  if (!paths.length) { toast("Tất cả file đã được chọn", "warn"); return; }
+  const r = await gitCall("git_stage", { repo: REPO.path, paths });
+  if (r === undefined) return;
+  await loadStatus();
+  renderChanges();
+  toast("Đã chọn tất cả file", "ok");
+}
+
+/** Hoàn tác commit gần nhất (giữ thay đổi). */
+async function undoLast() {
+  if (needApp()) return;
+  if (!await askConfirm("Hoàn tác commit gần nhất? Commit bị bỏ nhưng thay đổi vẫn còn.", { title: "Hoàn tác commit", ok: "Hoàn tác" })) return;
+  const r = await gitCall("git_undo", { repo: REPO.path });
+  if (r === undefined) return;
+  toast("Đã hoàn tác commit cuối", "ok");
+  await refreshAll();
+}
+
+/** Cập nhật thanh trạng thái dưới cùng. */
+function updateStatusbar() {
+  const cur = BRANCHES.find((b) => b.current);
+  $("#sb-branch").textContent = (cur && cur.name) || REPO.branch || "—";
+  $("#sb-push").textContent = "↑ " + (cur ? cur.ahead : 0) + " chờ đẩy";
+  $("#sb-pull").textContent = "↓ " + (cur ? cur.behind : 0) + " chờ kéo";
+  const synced = !cur || (cur.ahead === 0 && cur.behind === 0);
+  $("#sb-sync").innerHTML = `<span class="sync-dot"${synced ? "" : ' style="background:var(--accent2);box-shadow:0 0 8px var(--accent2)"'}></span> ${synced ? "Đã đồng bộ" : "Chưa đồng bộ"}`;
+}
+
+// ===== SECTION: CÔNG CỤ (TAG / WORKTREE / SUBMODULE / REFLOG) =====
+async function refreshTools() {
+  await Promise.all([loadTags(), loadWorktrees(), loadSubmodules(), loadReflog()]);
+  renderTags(); renderWorktrees(); renderSubmodules(); renderReflog();
+}
+
+function renderTags() {
+  const grid = $("#tag-list"); if (!grid) return;
+  if (!TAGS.length) { grid.innerHTML = '<div class="empty-note">Chưa có tag nào.</div>'; return; }
+  grid.innerHTML = TAGS.map((t) => `
+    <div class="branch-card" data-name="${escapeHtml(t.name)}">
+      <div class="branch-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.6 13.4 12 22l-9-9V4h9z"/><circle cx="7.5" cy="7.5" r="1.6"/></svg>
+        <span class="branch-name">${escapeHtml(t.name)}</span>
+        <span class="chip tag">${t.kind === "tag" ? "chú thích" : "nhẹ"}</span>
+      </div>
+      <div class="branch-info"><span class="mono">@${escapeHtml(t.hash)}</span><span>${escapeHtml(t.date)}</span></div>
+      ${t.msg ? `<div class="branch-info"><span>${escapeHtml(t.msg)}</span></div>` : ""}
+      <div class="branch-actions"><button class="btn sm ghost" data-act="delete">Xoá</button></div>
+    </div>`).join("");
+  $$("#tag-list .branch-card").forEach((card) => ($("button[data-act='delete']", card).onclick = () => tagDelete(card.dataset.name)));
+}
+
+function renderWorktrees() {
+  const grid = $("#wt-list"); if (!grid) return;
+  if (!WORKTREES.length) { grid.innerHTML = '<div class="empty-note">Chưa có worktree nào.</div>'; return; }
+  grid.innerHTML = WORKTREES.map((w) => `
+    <div class="branch-card" data-path="${escapeHtml(w.path)}">
+      <div class="branch-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l3-3h5l2 2h8v13H3z"/></svg>
+        <span class="branch-name">${escapeHtml(w.branch || "(detached)")}</span>
+      </div>
+      <div class="branch-info"><span class="mono">@${escapeHtml(w.head)}</span></div>
+      <div class="branch-info"><span class="mono" title="${escapeHtml(w.path)}" style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(w.path)}</span></div>
+      <div class="branch-actions"><button class="btn sm ghost" data-act="remove">Xoá worktree</button></div>
+    </div>`).join("");
+  $$("#wt-list .branch-card").forEach((card) => ($("button[data-act='remove']", card).onclick = () => worktreeRemove(card.dataset.path)));
+}
+
+function renderSubmodules() {
+  const grid = $("#sub-list"); if (!grid) return;
+  if (!SUBMODULES.length) { grid.innerHTML = '<div class="empty-note">Chưa có submodule nào.</div>'; return; }
+  const st = { modified: "có thay đổi", uninitialized: "chưa khởi tạo", conflict: "xung đột" };
+  grid.innerHTML = SUBMODULES.map((s) => `
+    <div class="branch-card" data-path="${escapeHtml(s.path)}">
+      <div class="branch-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>
+        <span class="branch-name">${escapeHtml(s.path)}</span>
+        ${s.status ? `<span class="chip tag">${st[s.status] || s.status}</span>` : ""}
+      </div>
+      <div class="branch-info"><span class="mono">@${escapeHtml(s.hash)}</span>${s.desc ? `<span>${escapeHtml(s.desc)}</span>` : ""}</div>
+      <div class="branch-actions">
+        <button class="btn sm" data-act="update">Cập nhật</button>
+        <button class="btn sm ghost" data-act="remove">Xoá</button>
+      </div>
+    </div>`).join("");
+  $$("#sub-list .branch-card").forEach((card) => {
+    $("button[data-act='update']", card).onclick = () => submoduleUpdate(card.dataset.path);
+    $("button[data-act='remove']", card).onclick = () => submoduleRemove(card.dataset.path);
+  });
+}
+
+function renderReflog() {
+  const grid = $("#reflog-list"); if (!grid) return;
+  if (!REFLOG.length) { grid.innerHTML = '<div class="empty-note">Chưa có lịch sử HEAD.</div>'; return; }
+  grid.innerHTML = REFLOG.map((e) => `
+    <div class="branch-card" data-sel="${escapeHtml(e.sel)}">
+      <div class="branch-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+        <span class="branch-name mono">${escapeHtml(e.sel)}</span>
+        <span class="chip branch">@${escapeHtml(e.hash)}</span>
+      </div>
+      <div class="branch-info"><span>${escapeHtml(e.msg)}</span></div>
+      <div class="branch-info"><span>${escapeHtml(e.date)}</span></div>
+      <div class="branch-actions"><button class="btn sm ghost" data-act="reset">Đưa nhánh về đây…</button></div>
+    </div>`).join("");
+  $$("#reflog-list .branch-card").forEach((card) => ($("button[data-act='reset']", card).onclick = () => resetTo(card.dataset.sel)));
+}
+
+async function tagNew() {
+  if (needApp()) return;
+  const r = await askDialog("Tạo tag", [
+    { key: "name", label: "Tên tag (ví dụ: v1.0.0)", value: "" },
+    { key: "message", label: "Mô tả tag (bỏ trống để tạo tag nhẹ)", value: "" },
+  ], "Tạo tag");
+  if (!r || !r.name) return;
+  const out = await gitCall("git_tag_create", { repo: REPO.path, name: r.name, message: (r.message || "").trim() });
+  if (out === undefined) return;
+  toast("Đã tạo tag " + r.name, "ok");
+  await refreshAll(); await refreshTools();
+}
+
+async function tagDelete(name) {
+  if (needApp()) return;
+  if (!await askConfirm(`Xoá tag "${name}"?`, { title: "Xoá tag", ok: "Xoá", danger: true })) return;
+  const r = await gitCall("git_tag_delete", { repo: REPO.path, name });
+  if (r === undefined) return;
+  toast("Đã xoá tag " + name, "ok");
+  await refreshAll(); await refreshTools();
+}
+
+async function worktreeNew() {
+  if (needApp()) return;
+  const parent = await pickFolder();
+  if (!parent) return;
+  const r = await askDialog("Thêm worktree", [
+    { key: "name", label: "Tên thư mục worktree (tạo trong thư mục vừa chọn)", value: "" },
+    { key: "branch", label: "Nhánh cho worktree (bỏ trống = tạo nhánh mới theo tên thư mục)", value: "" },
+  ], "Thêm");
+  if (!r || !r.name) return;
+  const path = parent.replace(/[\\/]+$/, "") + "\\" + r.name;
+  const out = await gitCall("git_worktree_add", { repo: REPO.path, path, branch: (r.branch || "").trim() });
+  if (out === undefined) return;
+  toast("Đã thêm worktree", "ok");
+  await refreshAll(); await refreshTools();
+}
+
+async function worktreeRemove(path) {
+  if (needApp()) return;
+  if (!await askConfirm(`Xoá worktree tại:\n${path}?\n(Git chỉ xoá bản ghi; thư mục phải sạch)`, { title: "Xoá worktree", ok: "Xoá", danger: true })) return;
+  const r = await gitCall("git_worktree_remove", { repo: REPO.path, path });
+  if (r === undefined) return;
+  toast("Đã xoá worktree", "ok");
+  await refreshAll(); await refreshTools();
+}
+
+async function submoduleAdd() {
+  if (needApp()) return;
+  const a = await askDialog("Thêm submodule", [
+    { key: "url", label: "URL submodule (hoặc đường dẫn repo)", value: "" },
+    { key: "path", label: "Đường dẫn trong repo này (ví dụ: libs/foo)", value: "" },
+  ], "Thêm");
+  if (!a || !a.url || !a.path) return;
+  const r = await gitCall("git_submodule_add", { repo: REPO.path, url: a.url, path: a.path });
+  if (r === undefined) return;
+  toast("Đã thêm submodule", "ok");
+  await refreshAll(); await refreshTools();
+}
+
+async function submoduleUpdate(path) {
+  if (needApp()) return;
+  toast("Đang cập nhật submodule…");
+  const args = { repo: REPO.path };
+  if (path) args.path = path;
+  const r = await gitCall("git_submodule_update", args);
+  if (r === undefined) return;
+  toast("Đã cập nhật submodule", "ok");
+  await refreshAll(); await refreshTools();
+}
+
+async function submoduleRemove(path) {
+  if (needApp()) return;
+  if (!await askConfirm(`Xoá submodule "${path}" khỏi repo này?`, { title: "Xoá submodule", ok: "Xoá", danger: true })) return;
+  const r = await gitCall("git_submodule_remove", { repo: REPO.path, path });
+  if (r === undefined) return;
+  toast("Đã xoá submodule", "ok");
+  await refreshAll(); await refreshTools();
+}
+
+// ===== SECTION: GITHUB RELEASE =====
+
+/** Đẩy commit + tag lên GitHub và tạo Release (kèm mô tả, chọn latest, đính kèm file). */
+async function githubRelease() {
+  if (needApp()) return;
+  const a = await askDialog("Đẩy lên GitHub & tạo Release", [
+    { key: "token", label: "Personal Access Token (lưu trên máy này)", value: ghToken(), placeholder: "ghp_… hoặc github_pat_…" },
+    { key: "tag", label: "Tag (tạo mới nếu chưa có, ví dụ: v1.0.0)", value: "" },
+    { key: "name", label: "Tên Release (bỏ trống = dùng tên tag)", value: "" },
+    { key: "body", label: "Mô tả Release (Markdown)", value: "" },
+    { key: "channel", label: "Kênh phát hành", type: "select", value: "latest", options: [
+      { value: "latest", label: "Latest — bản mới nhất" },
+      { value: "prerelease", label: "Pre-release — bản thử" },
+      { value: "none", label: "Không — không đánh dấu" },
+    ] },
+  ], "Đẩy & tạo Release", [
+    { label: "Tạo token trên GitHub…", url: "https://github.com/settings/tokens/new?scopes=repo&description=GitPulse" },
+    { label: "Dán token đã có", paste: "token" },
+  ]);
+  if (!a) return;
+  if (!a.token || !a.tag) { toast("Cần Token và Tag", "warn"); return; }
+
+  // File đính kèm (tuỳ chọn) — chọn qua hộp thoại ổ đĩa.
+  let asset = "";
+  if (TAURI && TAURI.dialog && TAURI.dialog.open) {
+    if (await askConfirm("Đính kèm một file vào Release? (ví dụ bộ cài .exe)", { title: "Đính kèm file", ok: "Chọn file" })) {
+      try {
+        const r = await TAURI.dialog.open({ multiple: false, directory: false, title: "Chọn file đính kèm" });
+        if (r) asset = typeof r === "string" ? r : String(r);
+      } catch (e) {}
+    }
+  }
+
+  saveGhToken(a.token);
+  toast("Đang đẩy và tạo Release…");
+  const res = await gitCall("github_release", {
+    repo: REPO.path,
+    token: a.token,
+    tag: a.tag.trim(),
+    name: (a.name || "").trim(),
+    body: a.body || "",
+    prerelease: a.channel === "prerelease",
+    latest: a.channel === "latest",
+    asset,
+  });
+  if (res === undefined) return;
+  toast("Đã tạo Release " + a.tag, "ok");
+  await refreshAll(); await refreshTools();
+  if (res.release_url) {
+    await askConfirm("Đã tạo Release:\n" + res.release_url, { title: "Hoàn tất", ok: "Đóng" });
+  }
+}
+
+function ghToken() { try { return localStorage.getItem("gitpulse.ghToken") || ""; } catch (e) { return ""; } }
+function saveGhToken(t) { try { localStorage.setItem("gitpulse.ghToken", t); } catch (e) {} }
+
+// ===== SECTION: XUNG ĐỘT (MERGE / REBASE / CHERRY-PICK) =====
+function renderOpBanner() {
+  const b = $("#op-banner"); if (!b) return;
+  const names = { merge: "đang gộp nhánh", rebase: "đang rebase", "cherry-pick": "đang cherry-pick" };
+  if (!OP.op || OP.op === "none") { b.classList.add("hidden"); b.innerHTML = ""; return; }
+  b.classList.remove("hidden");
+  b.innerHTML = `
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+    <span>Đang thao tác: <b>${names[OP.op] || OP.op}</b>${OP.conflicted.length ? ` · ${OP.conflicted.length} file xung đột` : ""}</span>
+    <span class="spacer" style="flex:1"></span>
+    <button class="btn sm" id="op-continue">Tiếp tục</button>
+    <button class="btn sm ghost" id="op-abort">Huỷ</button>`;
+  $("#op-continue").onclick = opContinue;
+  $("#op-abort").onclick = opAbort;
+}
+
+async function opContinue() {
+  if (needApp()) return;
+  const r = await gitCall("git_op_continue", { repo: REPO.path });
+  if (r === undefined) return;
+  toast("Đã tiếp tục thao tác", "ok");
+  await refreshAll();
+}
+
+async function opAbort() {
+  if (needApp()) return;
+  if (!await askConfirm("Huỷ thao tác đang dở và trả repo về trạng thái trước?", { title: "Huỷ thao tác", ok: "Huỷ thao tác", danger: true })) return;
+  const r = await gitCall("git_op_abort", { repo: REPO.path });
+  if (r === undefined) return;
+  toast("Đã huỷ thao tác", "ok");
+  await refreshAll();
+}
+
+async function resolveFile(path, side) {
+  if (needApp()) return;
+  const cmd = side === "done" ? "git_mark_resolved" : "git_resolve";
+  const args = side === "done" ? { repo: REPO.path, path } : { repo: REPO.path, path, side };
+  const r = await gitCall(cmd, args);
+  if (r === undefined) return;
+  toast(side === "ours" ? "Đã giữ bản của bạn" : side === "theirs" ? "Đã giữ bản nhánh kia" : "Đã đánh dấu xử lý xong", "ok");
+  await loadStatus(); await loadOpState();
+  renderChanges(path); renderOpBanner();
+}
+
+// ===== SECTION: CLONE & THAO TÁC TỪ LỊCH SỬ =====
+async function cloneDialog() {
+  if (needApp()) return;
+  const url = await askText("Nhân bản repo (clone)", "Địa chỉ repo cần clone (URL hoặc đường dẫn)");
+  if (!url) return;
+  const parent = await pickFolder();
+  if (!parent) return;
+  const name = await askText("Nhân bản repo (clone)", "Tên thư mục đích (tạo trong thư mục vừa chọn)");
+  if (!name) return;
+  const dir = parent.replace(/[\\/]+$/, "") + "\\" + name;
+  toast("Đang nhân bản…");
+  const info = await gitCall("git_clone", { url, dir });
+  if (info === undefined) return;
+  toast("Đã nhân bản repo", "ok");
+  await activateNew(info);
+}
+
+async function cherryPick(id) {
+  if (needApp()) return;
+  if (!await askConfirm(`Áp commit ${id} lên nhánh hiện tại?`, { title: "Cherry-pick", ok: "Áp" })) return;
+  const r = await gitCall("git_cherry_pick", { repo: REPO.path, id });
+  if (r !== undefined) toast("Đã cherry-pick " + id, "ok");
+  await refreshAll();   // kể cả khi xung đột: vẽ lại để hiện banner xử lý
+}
+
+async function resetTo(id) {
+  if (needApp()) return;
+  const a = await askDialog(`Đưa nhánh hiện tại về ${id}`, [
+    { key: "mode", label: "Chế độ (soft: giữ thay đổi đã staged · mixed: giữ thay đổi · hard: mất thay đổi)",
+      type: "select", value: "mixed", options: [
+        { value: "soft", label: "soft — giữ thay đổi, đã staged" },
+        { value: "mixed", label: "mixed — giữ thay đổi" },
+        { value: "hard", label: "hard — mất mọi thay đổi" },
+      ] },
+  ], "Đưa về đây");
+  if (!a) return;
+  const mode = (a.mode || "").toLowerCase();
+  if (!["soft", "mixed", "hard"].includes(mode)) return;
+  if (mode === "hard" && !await askConfirm("Chế độ hard sẽ MẤT mọi thay đổi chưa commit. Tiếp tục?", { title: "Cảnh báo", ok: "Tiếp tục", danger: true })) return;
+  const r = await gitCall("git_reset", { repo: REPO.path, id, mode });
+  if (r === undefined) return;
+  toast("Đã đưa nhánh về " + id, "ok");
+  $("#detail").classList.remove("open");
+  await refreshAll();
+  await refreshTools();
+}
+
+// ===== SECTION: CÀI ĐẶT (REMOTE / NGƯỜI DÙNG / LỐI TẮT) =====
+async function renderSettings() {
+  await loadRemotes();
+  renderRemotes();
+  await loadConfig();
+}
+
+function renderRemotes() {
+  const grid = $("#remote-list"); if (!grid) return;
+  if (!REMOTES.length) { grid.innerHTML = '<div class="empty-note">Chưa có remote. Bấm "Thêm remote…".</div>'; return; }
+  grid.innerHTML = REMOTES.map((r) => `
+    <div class="branch-card" data-name="${escapeHtml(r.name)}">
+      <div class="branch-top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>
+        <span class="branch-name">${escapeHtml(r.name)}</span>
+      </div>
+      <div class="branch-info"><span class="mono" title="${escapeHtml(r.url)}" style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(r.url)}</span></div>
+      <div class="branch-actions">
+        <button class="btn sm" data-act="edit">Sửa URL</button>
+        <button class="btn sm ghost" data-act="remove">Xoá</button>
+      </div>
+    </div>`).join("");
+  $$("#remote-list .branch-card").forEach((card) => {
+    $("button[data-act='edit']", card).onclick = () => remoteEdit(card.dataset.name);
+    $("button[data-act='remove']", card).onclick = () => remoteRemove(card.dataset.name);
+  });
+}
+
+async function remoteAdd() {
+  if (needApp()) return;
+  const a = await askDialog("Thêm remote", [
+    { key: "name", label: "Tên remote (thường là 'origin')", value: "origin" },
+    { key: "url", label: "URL remote", value: "" },
+  ], "Thêm");
+  if (!a || !a.name || !a.url) return;
+  const r = await gitCall("git_remote_add", { repo: REPO.path, name: a.name, url: a.url });
+  if (r === undefined) return;
+  toast("Đã thêm remote " + a.name, "ok");
+  await renderSettings();
+}
+
+async function remoteEdit(name) {
+  if (needApp()) return;
+  const cur = (REMOTES.find((r) => r.name === name) || {}).url || "";
+  const url = await askText(`Sửa URL remote "${name}"`, "URL mới", cur);
+  if (!url) return;
+  const r = await gitCall("git_remote_set_url", { repo: REPO.path, name, url });
+  if (r === undefined) return;
+  toast("Đã đổi URL remote", "ok");
+  await renderSettings();
+}
+
+async function remoteRemove(name) {
+  if (needApp()) return;
+  if (!await askConfirm(`Xoá remote "${name}"?`, { title: "Xoá remote", ok: "Xoá", danger: true })) return;
+  const r = await gitCall("git_remote_remove", { repo: REPO.path, name });
+  if (r === undefined) return;
+  toast("Đã xoá remote " + name, "ok");
+  await renderSettings();
+}
+
+async function loadConfig() {
+  if (PREVIEW) return;
+  const g = $("#cfg-global").checked;
+  const n = await invoke("git_config_get", { repo: REPO.path, key: "user.name", global: g }).catch(() => "");
+  const e = await invoke("git_config_get", { repo: REPO.path, key: "user.email", global: g }).catch(() => "");
+  $("#cfg-name").value = typeof n === "string" ? n : "";
+  $("#cfg-email").value = typeof e === "string" ? e : "";
+}
+
+async function cfgSave() {
+  if (needApp()) return;
+  const g = $("#cfg-global").checked;
+  const name = $("#cfg-name").value.trim();
+  const email = $("#cfg-email").value.trim();
+  if (!name && !email) { toast("Nhập tên hoặc email trước", "warn"); return; }
+  if (name) { const r = await gitCall("git_config_set", { repo: REPO.path, key: "user.name", value: name, global: g }); if (r === undefined) return; }
+  if (email) { const r = await gitCall("git_config_set", { repo: REPO.path, key: "user.email", value: email, global: g }); if (r === undefined) return; }
+  toast("Đã lưu thông tin Git", "ok");
+}
+
+async function createShortcut() {
+  if (needApp()) return;
+  const r = await gitCall("create_desktop_shortcut");
+  if (r === undefined) return;
+  toast("Đã tạo lối tắt ngoài Desktop", "ok");
+}
+
+async function createStartMenuShortcut() {
+  if (needApp()) return;
+  const r = await gitCall("create_start_menu_shortcut");
+  if (r === undefined) return;
+  toast("Đã tạo lối tắt trong Start Menu", "ok");
+}
+
+// ===== SECTION: CHUYỂN MÀN HÌNH =====
+let currentScreen = "changes";
+const HREF = { changes: "changes", history: "history", branches: "branches", stash: "stash", tools: "tools", settings: "settings" };
+
+async function switchScreen(name) {
+  if (name === currentScreen) return;
+  const from = $("#screen-" + currentScreen);
+  const to = $("#screen-" + name);
+  currentScreen = name;
+
+  $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.screen === name));
+  moveIndicator();
+
+  to.classList.add("active");           // hiện màn đích trước để skeleton thấy được
+  from.classList.add("leaving");
+  await sleep(REDUCED ? 0 : 90);
+  from.classList.remove("active", "leaving");
+
+  // skeleton khi vào danh sách (nạp dữ liệu thật của tab đang mở)
+  try {
+    if (name === "changes") await withSkeleton(to, loadStatus, () => renderChanges());
+    else if (name === "history") await withSkeleton(to, loadLog, () => renderHistory(true));
+    else if (name === "branches") await withSkeleton(to, loadBranches, () => renderBranches());
+    else if (name === "stash") await withSkeleton(to, loadStashes, () => renderStashes());
+    else if (name === "tools") { await refreshTools(); }
+    else if (name === "settings") { await renderSettings(); }
+  } catch (e) { toast(typeof e === "string" ? e : "Không đọc được repo", "warn"); }
+  restartStagger(to);
+}
+
+/** Hiện skeleton trong lúc nạp dữ liệu (nạp song song, không đợi sau khi đã có dữ liệu). */
+async function withSkeleton(screen, load, render) {
+  let sk = $(".skeleton", screen);
+  if (!sk) { sk = document.createElement("div"); sk.className = "skeleton"; sk.innerHTML = '<div class="sk-row"></div>'.repeat(5); screen.appendChild(sk); }
+  sk.classList.remove("hidden");
+  const min = sleep(REDUCED ? 0 : 120);   // đủ để skeleton kịp thấy, không cộng thêm chờ vô ích
+  try { await load(); } finally { await min; sk.remove(); render(); }
+}
+
+function restartStagger(screen) {
+  const kids = $$(".stagger > *", screen);
+  if (!kids.length) return;
+  kids.forEach((el) => { el.style.animation = "none"; });
+  void screen.offsetWidth;              // ép reflow để animation chạy lại
+  kids.forEach((el, i) => { el.style.animation = ""; el.style.animationDelay = (REDUCED ? 0 : i * 40) + "ms"; });
+}
+
+function moveIndicator() {
+  const active = $(".nav-item.active");
+  const ind = $("#nav-indicator");
+  if (!active) return;
+  ind.style.height = active.offsetHeight + "px";
+  ind.style.transform = `translateY(${active.offsetTop}px)`;
+}
+
+// ===== SECTION: HỘP THOẠI TRONG APP =====
+// Thay thế prompt()/confirm() của trình duyệt (hộp thoại "tauri.localhost says" xấu).
+
+/** Hộp thoại nhập liệu. fields: [{key,label,value,placeholder,type,options}].
+ *  `actions` (tuỳ chọn): [{label, url}] mở URL, hoặc [{label, paste:"key"}] dán clipboard vào ô
+ *  đó (không đóng hộp thoại). Trả về object giá trị theo key, hoặc null nếu người dùng huỷ. */
+function askDialog(title, fields, okLabel, actions) {
+  return new Promise((resolve) => {
+    const box = $("#askbox");
+    $("#ask-title").textContent = title || "";
+    const rows = fields.map((f) => {
+      const id = "askf-" + f.key;
+      if (f.type === "select") {
+        return `<label class="ask-field"><span>${escapeHtml(f.label || "")}</span>
+          <select id="${id}">${(f.options || []).map((o) => `<option value="${escapeHtml(o.value)}" ${o.value === f.value ? "selected" : ""}>${escapeHtml(o.label)}</option>`).join("")}</select></label>`;
+      }
+      return `<label class="ask-field"><span>${escapeHtml(f.label || "")}</span>
+        <input id="${id}" type="text" value="${escapeHtml(f.value || "")}" placeholder="${escapeHtml(f.placeholder || "")}" /></label>`;
+    }).join("");
+    $("#ask-body").innerHTML = rows +
+      (actions && actions.length ? `<div class="ask-extras">${actions.map((a, i) =>
+        `<button type="button" class="btn sm ghost" data-ask-act="${i}">${escapeHtml(a.label)}</button>`).join("")}</div>` : "");
+    $("#ask-ok").textContent = okLabel || "OK";
+    $("#ask-ok").classList.remove("danger");
+    if (actions) $$("#ask-body [data-ask-act]").forEach((btn) => {
+      const a = actions[+btn.dataset.askAct];
+      btn.onclick = async () => {
+        if (a.url) { invoke("open_url", { url: a.url }).catch(() => {}); return; }
+        if (a.paste) {   // dán clipboard vào ô chỉ định
+          const txt = await invoke("paste_clipboard").catch(() => null);
+          const el = $("#askf-" + a.paste);
+          if (el && typeof txt === "string" && txt) { el.value = txt; }
+          else if (el) { el.focus(); }
+        }
+      };
+    });
+
+    const prevFocus = document.activeElement;
+    const close = (result) => {
+      box.classList.remove("show");
+      setTimeout(() => box.classList.add("hidden"), REDUCED ? 0 : 160);
+      $("#ask-ok").onclick = null; $("#ask-cancel").onclick = null;
+      $("#ask-backdrop").onclick = null; box.onkeydown = null;
+      if (prevFocus && prevFocus.focus) try { prevFocus.focus(); } catch (e) {}
+      resolve(result);
+    };
+    const submit = () => {
+      const out = {};
+      fields.forEach((f) => { out[f.key] = ($("#askf-" + f.key).value || "").trim(); });
+      close(out);
+    };
+    $("#ask-ok").onclick = submit;
+    $("#ask-cancel").onclick = () => close(null);
+    $("#ask-backdrop").onclick = () => close(null);
+    box.onkeydown = (e) => {
+      if (e.key === "Enter" && e.target.tagName !== "SELECT") { e.preventDefault(); submit(); }
+      else if (e.key === "Escape") { e.preventDefault(); close(null); }
+    };
+    box.classList.remove("hidden");
+    requestAnimationFrame(() => box.classList.add("show"));
+    const first = $("#ask-body input, #ask-body select");
+    if (first) { first.focus(); if (first.select) try { first.select(); } catch (e) {} }
+  });
+}
+
+/** Hộp thoại xác nhận. danger=true → nút đỏ. Trả về true nếu đồng ý. */
+function askConfirm(message, opts) {
+  return new Promise((resolve) => {
+    const box = $("#askbox");
+    $("#ask-title").textContent = (opts && opts.title) || "Xác nhận";
+    $("#ask-body").innerHTML = `<p class="ask-msg">${escapeHtml(message)}</p>`;
+    $("#ask-ok").textContent = (opts && opts.ok) || "Đồng ý";
+    $("#ask-ok").classList.toggle("danger", !!(opts && opts.danger));
+    const close = (result) => {
+      box.classList.remove("show");
+      setTimeout(() => box.classList.add("hidden"), REDUCED ? 0 : 160);
+      $("#ask-ok").onclick = null; $("#ask-cancel").onclick = null;
+      $("#ask-backdrop").onclick = null; box.onkeydown = null;
+      resolve(result);
+    };
+    $("#ask-ok").onclick = () => close(true);
+    $("#ask-cancel").onclick = () => close(false);
+    $("#ask-backdrop").onclick = () => close(false);
+    box.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); close(true); }
+      else if (e.key === "Escape") { e.preventDefault(); close(false); }
+    };
+    box.classList.remove("hidden");
+    requestAnimationFrame(() => box.classList.add("show"));
+    $("#ask-ok").focus();
+  });
+}
+
+/** Hộp thoại một ô nhập. Trả về chuỗi (đã trim) hoặc null nếu huỷ. */
+async function askText(title, label, value, placeholder) {
+  const r = await askDialog(title, [{ key: "v", label, value: value || "", placeholder: placeholder || "" }]);
+  return r ? r.v : null;
+}
+
+// ===== SECTION: COMMAND PALETTE =====
+const COMMANDS = [
+  { label: "Mở thư mục repo…", icon: "M3 7h18M3 12h18M3 17h18", run: openFolder },
+  { label: "Nhân bản repo (clone)…", icon: "M12 3v12M7 10l5 5 5-5M5 21h14", run: cloneDialog },
+  { label: "Chuyển sang màn Thay đổi", icon: "M4 4h16v16H4z", run: () => switchScreen("changes") },
+  { label: "Chuyển sang màn Lịch sử", icon: "M6 6v12M6 12h11M18 6v12", run: () => switchScreen("history") },
+  { label: "Chuyển sang màn Nhánh", icon: "M6 6v12M18 6v12M18 12H6", run: () => switchScreen("branches") },
+  { label: "Tạo nhánh mới", icon: "M12 5v14M5 12h14", run: async () => { await switchScreen("branches"); newBranchDialog(); } },
+  { label: "Đẩy commit lên máy chủ (push)", icon: "M12 19V5M5 12l7-7 7 7", run: () => remoteAction("git_push", "Đẩy") },
+  { label: "Đẩy lên GitHub & tạo Release…", icon: "M12 19V5M5 12l7-7 7 7", run: githubRelease },
+  { label: "Kéo commit về (pull)", icon: "M12 5v14M5 12l7 7 7-7", run: () => remoteAction("git_pull", "Kéo") },
+  { label: "Lấy thông tin mới (fetch)", icon: "M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5", run: () => remoteAction("git_fetch", "Fetch") },
+  { label: "Xem Stash", icon: "M4 8h16v10H4z", run: () => switchScreen("stash") },
+  { label: "Lưu tạm thay đổi (stash)", icon: "M4 8h16v10H4zM9 12h6", run: stashPush },
+  { label: "Mở màn Công cụ", icon: "M4 6h16M4 12h16M4 18h16", run: () => switchScreen("tools") },
+  { label: "Tạo tag mới", icon: "M20.6 13.4 12 22l-9-9V4h9z", run: async () => { await switchScreen("tools"); tagNew(); } },
+  { label: "Mở Cài đặt", icon: "M12 2v3M12 19v3M2 12h3M19 12h3", run: () => switchScreen("settings") },
+  { label: "Kiểm tra cập nhật", icon: "M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5", run: async () => { const r = await invoke("check_update"); toast(r ? r.message : "Bạn đang dùng bản mới nhất.", "ok"); } },
+];
+let paletteActive = 0, paletteItems = COMMANDS;
+
+function openPalette() {
+  $("#palette").classList.remove("hidden");
+  requestAnimationFrame(() => $("#palette").classList.add("show"));
+  $("#palette-input").value = "";
+  filterPalette("");
+  $("#palette-input").focus();
+}
+function closePalette() {
+  $("#palette").classList.remove("show");
+  setTimeout(() => $("#palette").classList.add("hidden"), REDUCED ? 0 : 220);
+  $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.screen === currentScreen));
+  moveIndicator();
+}
+function filterPalette(q) {
+  q = q.trim().toLowerCase();
+  paletteItems = COMMANDS.filter((c) => c.label.toLowerCase().includes(q));
+  paletteActive = 0;
+  $("#palette-list").innerHTML = paletteItems.map((c, i) => `
+    <div class="palette-item ${i === 0 ? "active" : ""}" data-i="${i}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${c.icon}"/></svg>
+      <span>${c.label}</span><span class="hint">↵</span>
+    </div>`).join("");
+  $$(".palette-item").forEach((el) => (el.onclick = () => runPalette(+el.dataset.i)));
+}
+function movePalette(d) {
+  if (!paletteItems.length) return;
+  paletteActive = (paletteActive + d + paletteItems.length) % paletteItems.length;
+  $$(".palette-item").forEach((el, i) => el.classList.toggle("active", i === paletteActive));
+}
+function runPalette(i) {
+  const c = paletteItems[i];
+  closePalette();
+  if (c) setTimeout(() => c.run(), 120);
+}
+
+// ===== SECTION: TOAST & TOOLTIP =====
+function toast(msg, kind) {
+  const el = document.createElement("div");
+  el.className = "toast " + (kind === "ok" ? "ok" : "");
+  el.innerHTML = `<span class="dot"></span><span>${msg}</span>`;
+  $("#toasts").appendChild(el);
+  requestAnimationFrame(() => el.classList.add("in"));
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, 2600);
+}
+
+function initTooltips() {
+  const tip = $("#tooltip");
+  document.addEventListener("mouseover", (e) => {
+    const t = e.target.closest("[data-tip]");
+    if (!t) return;
+    tip.textContent = t.dataset.tip;
+    tip.classList.add("show");
+    const r = t.getBoundingClientRect();
+    let left = r.left, top = r.bottom + 8;
+    if (left + tip.offsetWidth > innerWidth - 10) left = innerWidth - tip.offsetWidth - 10;
+    tip.style.left = Math.max(8, left) + "px";
+    tip.style.top = (top + tip.offsetHeight > innerHeight - 10 ? r.top - tip.offsetHeight - 8 : top) + "px";
+  });
+  document.addEventListener("mouseout", (e) => { if (e.target.closest("[data-tip]")) tip.classList.remove("show"); });
+}
+
+// ===== SECTION: RIPPLE =====
+function initRipple() {
+  document.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest(".btn");
+    if (!b || REDUCED) return;
+    const r = b.getBoundingClientRect();
+    const s = document.createElement("span");
+    s.className = "ripple";
+    const d = Math.max(r.width, r.height);
+    s.style.width = s.style.height = d + "px";
+    s.style.left = e.clientX - r.left - d / 2 + "px";
+    s.style.top = e.clientY - r.top - d / 2 + "px";
+    b.appendChild(s);
+    setTimeout(() => s.remove(), 560);
+  });
+}
+
+// ===== SECTION: VẦNG SÁNG THEO CHUỘT (rAF throttle) =====
+function initCursorGlow() {
+  if (REDUCED) return;
+  const glow = $("#cursor-glow");
+  let x = innerWidth / 2, y = innerHeight / 2, cx = x, cy = y, running = false;
+  addEventListener("mousemove", (e) => { x = e.clientX; y = e.clientY; if (!running) { running = true; requestAnimationFrame(tick); } });
+  function tick() {
+    cx += (x - cx) * 0.18; cy += (y - cy) * 0.18;
+    glow.style.transform = `translate(${cx}px,${cy}px)`;
+    glow.style.opacity = "1";
+    if (Math.abs(x - cx) > 0.5 || Math.abs(y - cy) > 0.5) requestAnimationFrame(tick);
+    else running = false;
+  }
+}
+
+// ===== SECTION: SIDEBAR =====
+function initSidebar() {
+  $$(".nav-item").forEach((n) => (n.onclick = () => switchScreen(n.dataset.screen)));
+  $("#collapse").onclick = () => {
+    $("#sidebar").classList.toggle("collapsed");
+    setTimeout(moveIndicator, REDUCED ? 0 : 120);
+  };
+  addEventListener("resize", moveIndicator);
+}
+
+// ===== SECTION: BÀN PHÍM =====
+function initKeyboard() {
+  addEventListener("keydown", (e) => {
+    if (!$("#askbox").classList.contains("hidden")) return;   // hộp thoại trong app đang mở → để nó tự xử lý
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
+    const palOpen = !$("#palette").classList.contains("hidden");
+    if (palOpen) {
+      if (e.key === "Escape") closePalette();
+      else if (e.key === "ArrowDown") { e.preventDefault(); movePalette(1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); movePalette(-1); }
+      else if (e.key === "Enter") { e.preventDefault(); runPalette(paletteActive); }
+    } else if (e.key === "Escape") {
+      $("#detail").classList.remove("open");
+    }
+  });
+}
+
+// ===== SECTION: WELCOME =====
+function initWelcome() {
+  $("#btn-open-repo").onclick = openFolder;
+  $("#btn-clone-repo").onclick = cloneDialog;
+  $("#tab-add").onclick = openFolder;
+  $("#palette-backdrop").onclick = closePalette;
+  $("#detail-close").onclick = () => $("#detail").classList.remove("open");
+}
+
+// ===== SECTION: KHỞI ĐỘNG =====
+async function main() {
+  initSidebar();
+  initTooltips();
+  initRipple();
+  initCursorGlow();
+  initKeyboard();
+  initWelcome();
+
+  $("#commit-btn").onclick = doCommit;
+  $("#stage-all").onclick = stageAll;
+  $("#undo-btn").onclick = undoLast;
+  $("#new-branch").onclick = newBranchDialog;
+  $("#refresh-graph").onclick = async () => { try { await loadLog(); } catch (e) {} renderHistory(true); };
+  $("#page-prev").onclick = () => gotoPage(PAGE - 1);
+  $("#page-next").onclick = () => gotoPage(PAGE + 1);
+  $("#stash-push").onclick = stashPush;
+  $("#sb-push").onclick = () => remoteAction("git_push", "Đẩy");
+  $("#sb-pull").onclick = () => remoteAction("git_pull", "Kéo");
+  $("#tag-new").onclick = tagNew;
+  $("#gh-release").onclick = githubRelease;
+  $("#wt-new").onclick = worktreeNew;
+  $("#sub-add").onclick = submoduleAdd;
+  $("#sub-update").onclick = () => submoduleUpdate();
+  $("#remote-add").onclick = remoteAdd;
+  $("#cfg-save").onclick = cfgSave;
+  $("#cfg-global").onchange = loadConfig;
+  $("#shortcut-create").onclick = createShortcut;
+  $("#shortcut-startmenu-create").onclick = createStartMenuShortcut;
+
+  await boot();
+  await restoreTabs();
+  moveIndicator();
+  setTimeout(moveIndicator, 60);
+}
+
+main();
+</script>
+</body>
+</html>

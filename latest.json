@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "releasedAt": "2026-12-11T14:28:18.2469233Z",
+  "notes": ["Ban phat hanh 0.1.0 cua GitPulse."],
+  "installer": {
+    "fileName": "GitPulse-Setup-0.1.0.exe",
+    "url": "https://github.com/Twilight-Stargazing/GitPulse/releases/latest/download/GitPulse-Setup-0.1.0.exe",
+    "sizeBytes": 3315503,
+    "sha256": "6D36E6A24DA240AECD64685548E5D85FE9E61B81E99E6251C57474EE9DD6D32F"
+  }
+}

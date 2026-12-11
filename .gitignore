@@ -1,0 +1,19 @@
+# ===== Sản phẩm build (không phải mã nguồn) =====
+dist/
+src-tauri/target/
+# Tauri sinh tự động khi build
+src-tauri/gen/
+
+# ===== Bộ cài / gói =====
+*.exe
+*.msi
+
+# ===== File tạm & hệ điều hành =====
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+
+# ===== IDE =====
+.vscode/
+.idea/
